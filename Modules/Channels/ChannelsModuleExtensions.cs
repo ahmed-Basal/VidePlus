@@ -12,7 +12,8 @@ namespace youtube.Modules.Channels
             var connectionString = configuration.GetConnectionString("DefaultConnection");
 
             services.AddDbContext<ChannelsDbContext>(options =>
-                options.UseSqlServer(connectionString));
+                options.UseSqlServer(connectionString, sql =>
+                    sql.EnableRetryOnFailure(maxRetryCount: 5, maxRetryDelay: TimeSpan.FromSeconds(15), errorNumbersToAdd: null)));
 
             services.AddMediatR(cfg =>
                 cfg.RegisterServicesFromAssembly(typeof(ChannelsModuleExtensions).Assembly));

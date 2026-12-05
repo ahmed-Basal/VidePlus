@@ -1,7 +1,11 @@
+using System.Data;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
 using youtube.Modules.Channels.Data;
 using youtube.Modules.Channels.Entities;
+using youtube.Modules.Interactions.Data;
 using youtube.Modules.Users.Data;
 using youtube.Modules.Users.Entities;
 using youtube.Modules.Videos.Data;
@@ -16,9 +20,15 @@ namespace youtube
             UsersDbContext usersContext,
             ChannelsDbContext channelsContext,
             VideosDbContext videosContext,
+            InteractionsDbContext interactionsContext,
             UserManager<AppUser> userManager,
             RoleManager<AppRole> roleManager)
         {
+            await EnsureModuleTablesAsync(usersContext, "AspNetUsers");
+            await EnsureModuleTablesAsync(channelsContext, "Channals");
+            await EnsureModuleTablesAsync(videosContext, "Categories");
+            await EnsureModuleTablesAsync(interactionsContext, "Comments");
+
             // Seed Roles
             foreach (var roleName in SD.Roles)
             {
@@ -250,6 +260,45 @@ namespace youtube
             catch (Exception ex)
             {
                 throw new Exception("Error during database seeding", ex);
+            }
+        }
+
+        private static async Task EnsureModuleTablesAsync(DbContext context, string probeTableName)
+        {
+            var creator = context.GetService<IRelationalDatabaseCreator>();
+            if (!await creator.ExistsAsync())
+            {
+                await creator.CreateAsync();
+            }
+
+            var conn = context.Database.GetDbConnection();
+            var shouldClose = conn.State != ConnectionState.Open;
+            if (shouldClose)
+            {
+                await conn.OpenAsync();
+            }
+
+            try
+            {
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = "SELECT CASE WHEN OBJECT_ID(N'dbo.' + @t, N'U') IS NOT NULL THEN 1 ELSE 0 END";
+                var param = cmd.CreateParameter();
+                param.ParameterName = "@t";
+                param.Value = probeTableName;
+                cmd.Parameters.Add(param);
+
+                var exists = Convert.ToInt32(await cmd.ExecuteScalarAsync()) == 1;
+                if (!exists)
+                {
+                    await creator.CreateTablesAsync();
+                }
+            }
+            finally
+            {
+                if (shouldClose)
+                {
+                    await conn.CloseAsync();
+                }
             }
         }
     }

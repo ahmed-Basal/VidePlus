@@ -14,7 +14,8 @@ namespace youtube.Modules.Users
             var connectionString = configuration.GetConnectionString("DefaultConnection");
 
             services.AddDbContext<UsersDbContext>(options =>
-                options.UseSqlServer(connectionString));
+                options.UseSqlServer(connectionString, sql =>
+                    sql.EnableRetryOnFailure(maxRetryCount: 5, maxRetryDelay: TimeSpan.FromSeconds(15), errorNumbersToAdd: null)));
 
             services.AddIdentity<AppUser, AppRole>(options =>
             {

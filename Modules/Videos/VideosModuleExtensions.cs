@@ -13,8 +13,10 @@ namespace youtube.Modules.Videos
             var connectionString = configuration.GetConnectionString("DefaultConnection");
 
             services.AddDbContext<VideosDbContext>(options =>
-                options.UseSqlServer(connectionString));
+                options.UseSqlServer(connectionString, sql =>
+                    sql.EnableRetryOnFailure(maxRetryCount: 5, maxRetryDelay: TimeSpan.FromSeconds(15), errorNumbersToAdd: null)));
 
+            services.Configure<AzureBlobSettings>(configuration.GetSection("AzureBlobSettings"));
             services.Configure<CloudinarySettings>(configuration.GetSection("CloudinarySettings"));
             services.AddScoped<IHashingService, HashingService>();
             services.AddScoped<ICloudinaryService, CloudinaryService>();
