@@ -1,0 +1,454 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  Maximize2,
+  Minimize2,
+  Share2,
+  ThumbsDown,
+  ThumbsUp,
+  Trash2,
+  UserPlus,
+  UserCheck,
+  Send,
+} from "lucide-react";
+import { apiFetch, formatRelativeDate, formatViews } from "@/lib/api";
+import type { CommentDto, VideoDetailDto } from "@/lib/types";
+import { useAuthStore } from "@/stores/useAuthStore";
+import { useUiStore } from "@/stores/useUiStore";
+
+const PUBLIC_API_URL =
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+
+export function WatchClient({ videoId }: { videoId: number }) {
+  const queryClient = useQueryClient();
+  const user = useAuthStore((s) => s.user);
+  const theaterMode = useUiStore((s) => s.theaterMode);
+  const toggleTheaterMode = useUiStore((s) => s.toggleTheaterMode);
+  const addToast = useUiStore((s) => s.addToast);
+
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [playbackRate, setPlaybackRate] = useState(1);
+  const [commentText, setCommentText] = useState("");
+  const [resumeRestored, setResumeRestored] = useState(false);
+
+  const { data: video, isLoading, isError } = useQuery({
+    queryKey: ["video", videoId],
+    queryFn: () => apiFetch<VideoDetailDto>(`/api/videos/${videoId}`),
+  });
+
+  // Restore saved playback position for HTML5 streams
+  useEffect(() => {
+    setResumeRestored(false);
+  }, [videoId]);
+
+  const handleLoadedMetadata = () => {
+    const el = videoRef.current;
+    if (!el || resumeRestored) return;
+    const saved = localStorage.getItem(`vidpulse:pos:${videoId}`);
+    if (saved) {
+      const pos = parseFloat(saved);
+      if (!Number.isNaN(pos) && pos > 2 && pos < el.duration - 2) {
+        el.currentTime = pos;
+      }
+    }
+    el.playbackRate = playbackRate;
+    setResumeRestored(true);
+  };
+
+  const handleTimeUpdate = () => {
+    const el = videoRef.current;
+    if (!el) return;
+    if (el.currentTime > 2) {
+      localStorage.setItem(`vidpulse:pos:${videoId}`, String(el.currentTime));
+    }
+  };
+
+  const handleRateChange = (rate: number) => {
+    setPlaybackRate(rate);
+    if (videoRef.current) videoRef.current.playbackRate = rate;
+  };
+
+  const likeMutation = useMutation({
+    mutationFn: (isLike: boolean) =>
+      apiFetch<{
+        likesCount: number;
+        dislikesCount: number;
+        isLiked: boolean;
+        isDisliked: boolean;
+      }>(`/api/videos/${videoId}/like`, {
+        method: "POST",
+        body: JSON.stringify({ isLike }),
+      }),
+    onSuccess: (res) => {
+      queryClient.setQueryData<VideoDetailDto>(["video", videoId], (old) =>
+        old ? { ...old, ...res } : old
+      );
+    },
+    onError: () => addToast("Please sign in to react to videos", "error"),
+  });
+
+  const subscribeMutation = useMutation({
+    mutationFn: (channelId: number) =>
+      apiFetch<{ isSubscribed: boolean; subscribersCount: number }>(
+        `/api/channels/${channelId}/subscribe`,
+        { method: "POST" }
+      ),
+    onSuccess: (res) => {
+      queryClient.setQueryData<VideoDetailDto>(["video", videoId], (old) =>
+        old ? { ...old, ...res } : old
+      );
+      addToast(
+        res.isSubscribed ? "Subscribed to channel!" : "Unsubscribed",
+        "info"
+      );
+    },
+    onError: () => addToast("Please sign in to subscribe", "error"),
+  });
+
+  const commentMutation = useMutation({
+    mutationFn: (content: string) =>
+      apiFetch<CommentDto>(`/api/videos/${videoId}/comments`, {
+        method: "POST",
+        body: JSON.stringify({ content }),
+      }),
+    onSuccess: (newComment) => {
+      setCommentText("");
+      queryClient.setQueryData<VideoDetailDto>(["video", videoId], (old) =>
+        old ? { ...old, comments: [newComment, ...old.comments] } : old
+      );
+      addToast("Comment posted", "success");
+    },
+    onError: () => addToast("Failed to post comment", "error"),
+  });
+
+  const deleteCommentMutation = useMutation({
+    mutationFn: (commentId: number) =>
+      apiFetch(`/api/comments/${commentId}`, { method: "DELETE" }),
+    onSuccess: (_data, commentId) => {
+      queryClient.setQueryData<VideoDetailDto>(["video", videoId], (old) =>
+        old
+          ? { ...old, comments: old.comments.filter((c) => c.id !== commentId) }
+          : old
+      );
+      addToast("Comment deleted", "info");
+    },
+  });
+
+  const handleShare = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      addToast("Video link copied to clipboard!", "success");
+    } catch {
+      addToast("Copy this URL from your address bar to share", "info");
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="mx-auto max-w-7xl px-4 py-8">
+        <div className="aspect-video w-full animate-pulse rounded-2xl bg-zinc-900" />
+      </div>
+    );
+  }
+
+  if (isError || !video) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-16 text-center">
+        <p className="text-lg font-semibold text-zinc-200">Video not found</p>
+        <Link href="/" className="mt-4 inline-block text-sm text-red-400 hover:underline">
+          Back to home
+        </Link>
+      </div>
+    );
+  }
+
+  const streamUrl = `${PUBLIC_API_URL}/api/videos/${video.id}/stream`;
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-6">
+      <div
+        className={`grid gap-6 ${
+          theaterMode ? "grid-cols-1" : "grid-cols-1 lg:grid-cols-3"
+        }`}
+      >
+        {/* Main Player + Info */}
+        <div className={theaterMode ? "col-span-1" : "lg:col-span-2"}>
+          <div className="relative aspect-video w-full overflow-hidden rounded-2xl bg-black border border-zinc-800 shadow-2xl">
+            {video.isYouTube && video.embedUrl ? (
+              <iframe
+                src={video.embedUrl}
+                title={video.title}
+                className="h-full w-full"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+              />
+            ) : (
+              <video
+                ref={videoRef}
+                src={streamUrl}
+                poster={video.thumbnailUrl}
+                controls
+                playsInline
+                onLoadedMetadata={handleLoadedMetadata}
+                onTimeUpdate={handleTimeUpdate}
+                className="h-full w-full"
+              />
+            )}
+          </div>
+
+          {/* Player Extra Controls */}
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
+            <div className="flex items-center gap-2">
+              {!video.isYouTube && (
+                <div className="flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900 p-1">
+                  <span className="px-1.5 text-zinc-500">Speed:</span>
+                  {[0.75, 1, 1.25, 1.5, 2].map((r) => (
+                    <button
+                      key={r}
+                      onClick={() => handleRateChange(r)}
+                      className={`rounded px-2 py-0.5 font-medium transition ${
+                        playbackRate === r
+                          ? "bg-red-600 text-white"
+                          : "hover:bg-zinc-800 text-zinc-300"
+                      }`}
+                    >
+                      {r}x
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <button
+              onClick={toggleTheaterMode}
+              className="hidden lg:inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-zinc-300 hover:bg-zinc-800 transition"
+            >
+              {theaterMode ? (
+                <>
+                  <Minimize2 className="w-3.5 h-3.5" />
+                  Default view
+                </>
+              ) : (
+                <>
+                  <Maximize2 className="w-3.5 h-3.5" />
+                  Theater mode
+                </>
+              )}
+            </button>
+          </div>
+
+          <h1 className="mt-4 text-xl font-bold text-white leading-snug">
+            {video.title}
+          </h1>
+
+          {/* Channel + Responsive Action Bar */}
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800 pb-4">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-red-600 to-rose-700 text-sm font-bold text-white uppercase">
+                {video.channelName.slice(0, 2)}
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-white">
+                  {video.channelName}
+                </p>
+                <p className="text-xs text-zinc-400">
+                  {video.subscribersCount} subscribers
+                </p>
+              </div>
+              {!video.isChannelOwner && (
+                <button
+                  onClick={() => subscribeMutation.mutate(video.channelId)}
+                  disabled={subscribeMutation.isPending}
+                  className={`ml-2 inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+                    video.isSubscribed
+                      ? "bg-zinc-800 text-zinc-200 hover:bg-zinc-700"
+                      : "bg-white text-zinc-950 hover:bg-zinc-200"
+                  }`}
+                >
+                  {video.isSubscribed ? (
+                    <>
+                      <UserCheck className="w-3.5 h-3.5" />
+                      Subscribed
+                    </>
+                  ) : (
+                    <>
+                      <UserPlus className="w-3.5 h-3.5" />
+                      Subscribe
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center rounded-full border border-zinc-800 bg-zinc-900 overflow-hidden">
+                <button
+                  onClick={() => likeMutation.mutate(true)}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium transition ${
+                    video.isLiked
+                      ? "bg-red-600/20 text-red-400"
+                      : "text-zinc-300 hover:bg-zinc-800"
+                  }`}
+                >
+                  <ThumbsUp className="w-4 h-4" />
+                  <span>{video.likesCount}</span>
+                </button>
+                <div className="h-4 w-px bg-zinc-800" />
+                <button
+                  onClick={() => likeMutation.mutate(false)}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium transition ${
+                    video.isDisliked
+                      ? "bg-zinc-700 text-white"
+                      : "text-zinc-300 hover:bg-zinc-800"
+                  }`}
+                >
+                  <ThumbsDown className="w-4 h-4" />
+                  <span>{video.dislikesCount}</span>
+                </button>
+              </div>
+
+              <button
+                onClick={handleShare}
+                className="inline-flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900 px-3.5 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800 transition"
+              >
+                <Share2 className="w-4 h-4" />
+                Share
+              </button>
+            </div>
+          </div>
+
+          {/* Description */}
+          <div className="mt-4 rounded-xl bg-zinc-900/70 border border-zinc-800/80 p-4 text-sm">
+            <div className="mb-1.5 flex flex-wrap items-center gap-2 text-xs font-medium text-zinc-400">
+              <span>{formatViews(video.views)} views</span>
+              <span>•</span>
+              <span>{formatRelativeDate(video.createdAt)}</span>
+              <span>•</span>
+              <span className="rounded bg-zinc-800 px-2 py-0.5 text-zinc-300">
+                {video.categoryName}
+              </span>
+            </div>
+            <p className="whitespace-pre-wrap text-zinc-200 leading-relaxed">
+              {video.description || "No description provided."}
+            </p>
+          </div>
+
+          {/* Comments */}
+          <section className="mt-6">
+            <h2 className="text-base font-semibold text-white mb-4">
+              {video.comments.length} Comments
+            </h2>
+
+            {user ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!commentText.trim()) return;
+                  commentMutation.mutate(commentText.trim());
+                }}
+                className="mb-6 flex gap-2"
+              >
+                <input
+                  type="text"
+                  value={commentText}
+                  onChange={(e) => setCommentText(e.target.value)}
+                  placeholder="Add a comment..."
+                  className="flex-1 rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-red-500 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={commentMutation.isPending || !commentText.trim()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-red-500 disabled:opacity-50 transition"
+                >
+                  <Send className="w-4 h-4" />
+                  Post
+                </button>
+              </form>
+            ) : (
+              <p className="mb-6 text-xs text-zinc-400">
+                <Link href="/login" className="text-red-400 hover:underline">
+                  Sign in
+                </Link>{" "}
+                to leave a comment.
+              </p>
+            )}
+
+            <div className="space-y-4">
+              {video.comments.map((c) => (
+                <div
+                  key={c.id}
+                  className="flex items-start justify-between gap-3 rounded-xl border border-zinc-900 bg-zinc-950/60 p-3.5"
+                >
+                  <div className="flex gap-3 min-w-0">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-800 text-xs font-bold text-zinc-200 uppercase">
+                      {c.authorName.slice(0, 2)}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 text-xs">
+                        <span className="font-semibold text-zinc-200">
+                          {c.authorName}
+                        </span>
+                        <span className="text-zinc-500">
+                          {formatRelativeDate(c.createdAt)}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-sm text-zinc-300 break-words">
+                        {c.content}
+                      </p>
+                    </div>
+                  </div>
+                  {(user?.id === c.appUserId ||
+                    user?.roles?.includes("Admin")) && (
+                    <button
+                      onClick={() => deleteCommentMutation.mutate(c.id)}
+                      className="text-zinc-500 hover:text-red-400 transition p-1"
+                      title="Delete comment"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+
+        {/* Related Videos */}
+        <aside className="space-y-3">
+          <h3 className="text-sm font-semibold text-zinc-300 uppercase tracking-wider">
+            Up Next
+          </h3>
+          {video.relatedVideos.map((rel) => (
+            <Link
+              key={rel.id}
+              href={`/watch/${rel.id}`}
+              className="group flex gap-3 rounded-xl p-1.5 hover:bg-zinc-900/80 transition"
+            >
+              <div className="relative aspect-video w-40 shrink-0 overflow-hidden rounded-lg bg-zinc-900 border border-zinc-800">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={rel.thumbnailUrl}
+                  alt={rel.title}
+                  className="h-full w-full object-cover group-hover:scale-105 transition"
+                />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium text-zinc-100 line-clamp-2 group-hover:text-red-400">
+                  {rel.title}
+                </p>
+                <p className="mt-1 text-xs text-zinc-400 truncate">
+                  {rel.channelName}
+                </p>
+                <p className="text-xs text-zinc-500">
+                  {formatViews(rel.views)} views
+                </p>
+              </div>
+            </Link>
+          ))}
+        </aside>
+      </div>
+    </div>
+  );
+}
