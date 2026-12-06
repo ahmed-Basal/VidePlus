@@ -21,7 +21,7 @@ import {
   Send,
   X,
 } from "lucide-react";
-import { apiFetch, formatRelativeDate, formatViews } from "@/lib/api";
+import { API_BASE_URL, apiFetch, formatRelativeDate, formatViews } from "@/lib/api";
 import type {
   CommentDto,
   PlaylistSummaryDto,
@@ -29,9 +29,6 @@ import type {
 } from "@/lib/types";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useUiStore } from "@/stores/useUiStore";
-
-const PUBLIC_API_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
 interface QualityLevel {
   index: number;
@@ -114,8 +111,8 @@ export function WatchClient({ videoId }: { videoId: number }) {
     setSelectedLevel(-1);
 
     const isHlsReady = hlsStatus === "Ready" && !!hlsManifestUrl;
-    const hlsUrl = isHlsReady ? `${PUBLIC_API_URL}${hlsManifestUrl}` : null;
-    const fallbackUrl = `${PUBLIC_API_URL}/api/videos/${video.id}/stream`;
+    const hlsUrl = isHlsReady ? `${API_BASE_URL}${hlsManifestUrl}` : null;
+    const fallbackUrl = `${API_BASE_URL}/api/videos/${video.id}/stream`;
 
     if (hlsUrl && Hls.isSupported()) {
       const hls = new Hls({ enableWorker: true });
@@ -759,7 +756,7 @@ export function WatchClient({ videoId }: { videoId: number }) {
           {video.relatedVideos.map((rel) => (
             <Link
               key={rel.id}
-              href={`/watch/${rel.id}`}
+              href={`/watch?id=${rel.id}`}
               className="group flex gap-3 rounded-xl p-1.5 hover:bg-zinc-900/80 transition"
             >
               <div className="relative aspect-video w-40 shrink-0 overflow-hidden rounded-lg bg-zinc-900 border border-zinc-800">

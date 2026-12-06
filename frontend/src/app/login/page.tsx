@@ -6,8 +6,8 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { PlaySquare, Loader2 } from "lucide-react";
-import { apiFetch } from "@/lib/api";
-import type { UserDto } from "@/lib/types";
+import { apiFetch, setAuthSession } from "@/lib/api";
+import type { AuthResponse } from "@/lib/types";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useUiStore } from "@/stores/useUiStore";
 
@@ -35,10 +35,11 @@ export default function LoginPage() {
 
   const onSubmit = async (values: LoginFormValues) => {
     try {
-      const res = await apiFetch<{ user: UserDto }>("/api/auth/login", {
+      const res = await apiFetch<AuthResponse>("/api/auth/login", {
         method: "POST",
         body: JSON.stringify(values),
       });
+      setAuthSession(res);
       setUser(res.user);
       addToast(`Welcome back, ${res.user.name}!`, "success");
       router.push("/");
@@ -93,9 +94,17 @@ export default function LoginPage() {
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-              Password
-            </label>
+            <div className="mb-1.5 flex items-center justify-between">
+              <label className="block text-xs font-medium text-zinc-300">
+                Password
+              </label>
+              <Link
+                href="/forgot-password"
+                className="text-xs text-red-400 hover:underline"
+              >
+                Forgot password?
+              </Link>
+            </div>
             <input
               type="password"
               {...register("password")}
@@ -122,7 +131,7 @@ export default function LoginPage() {
         {/* Demo quick-fill */}
         <div className="mt-6 border-t border-zinc-800 pt-4">
           <p className="mb-2 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-            Local Dev Quick-Fill
+            Demo Accounts Quick-Fill
           </p>
           <div className="grid grid-cols-2 gap-2">
             <button

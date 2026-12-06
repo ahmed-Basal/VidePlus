@@ -6,6 +6,14 @@ export interface UserDto {
   roles: string[];
   channelId: number | null;
   channelName: string | null;
+  emailConfirmed?: boolean;
+}
+
+export interface AuthResponse {
+  accessToken: string;
+  refreshToken: string;
+  expiresInSeconds: number;
+  user: UserDto;
 }
 
 export interface CategoryDto {

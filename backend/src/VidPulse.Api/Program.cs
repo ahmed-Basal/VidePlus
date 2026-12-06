@@ -12,6 +12,7 @@ using Microsoft.IdentityModel.Tokens;
 using VidPulse.Api.Common;
 using VidPulse.Api.Infrastructure.Auth;
 using VidPulse.Api.Infrastructure.Data;
+using VidPulse.Api.Infrastructure.Email;
 using VidPulse.Api.Infrastructure.Notifications;
 using VidPulse.Api.Infrastructure.Storage;
 using VidPulse.Api.Infrastructure.Streaming;
@@ -76,12 +77,35 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret)),
             ClockSkew = TimeSpan.FromSeconds(30)
         };
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                if (string.IsNullOrEmpty(context.Token) &&
+                    context.Request.Cookies.TryGetValue("vidpulse_access", out var cookieToken) &&
+                    !string.IsNullOrWhiteSpace(cookieToken))
+                {
+                    context.Token = cookieToken;
+                }
+                return Task.CompletedTask;
+            }
+        };
     });
 
 builder.Services.AddAuthorization();
 
-var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
-    ?? ["http://localhost:3000", "https://vidpulse-web-ahmed.azurewebsites.net"];
+var allowedOriginsList = new HashSet<string>(
+    builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+        ?? ["http://localhost:3000", "https://vidpulse-web-ahmed.azurewebsites.net"],
+    StringComparer.OrdinalIgnoreCase);
+
+var configuredFrontendUrl = builder.Configuration["Frontend:BaseUrl"];
+if (!string.IsNullOrWhiteSpace(configuredFrontendUrl))
+{
+    allowedOriginsList.Add(configuredFrontendUrl.TrimEnd('/'));
+}
+
+var allowedOrigins = allowedOriginsList.ToArray();
 
 builder.Services.AddCors(options =>
 {
@@ -94,6 +118,15 @@ builder.Services.AddCors(options =>
 
 builder.Services.Configure<AzureBlobSettings>(builder.Configuration.GetSection("AzureBlobSettings"));
 builder.Services.Configure<CloudinarySettings>(builder.Configuration.GetSection("CloudinarySettings"));
+builder.Services.Configure<BrevoSettings>(builder.Configuration.GetSection("Brevo"));
+builder.Services.AddHttpClient(BrevoEmailService.HttpClientName, client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(15);
+});
+builder.Services.AddScoped<IEmailService, BrevoEmailService>();
+builder.Services.AddSingleton<BackgroundEmailService>();
+builder.Services.AddSingleton<IBackgroundEmailQueue>(sp => sp.GetRequiredService<BackgroundEmailService>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<BackgroundEmailService>());
 builder.Services.AddSingleton<IJwtTokenService, JwtTokenService>();
 builder.Services.AddSingleton<SseNotificationBroker>();
 builder.Services.AddScoped<IMediaStorageService, MediaStorageService>();
@@ -169,12 +202,17 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapGet("/health", () => Results.Ok(new
+app.MapGet("/health", (IEmailService emailService, IConfiguration config) => Results.Ok(new
 {
     status = "Healthy",
     app = "VidPulse.Api",
     architecture = "Feature-First Vertical Slice (.NET 10 Minimal APIs)",
-    cloud = "Azure"
+    cloud = "Azure",
+    sseEnabled = true,
+    emailProvider = "Brevo",
+    emailConfigured = emailService.IsConfigured,
+    blobConfigured = !string.IsNullOrWhiteSpace(config["AzureBlobSettings:ServiceUri"]) ||
+                     !string.IsNullOrWhiteSpace(config["AzureBlobSettings:ConnectionString"])
 }));
 
 app.MapFeatureEndpoints();

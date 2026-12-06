@@ -21,6 +21,7 @@ public sealed class HlsTranscodingService : BackgroundService, IHlsTranscodeQueu
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IWebHostEnvironment _env;
     private readonly ILogger<HlsTranscodingService> _logger;
+    private readonly Lazy<bool> _ffmpegAvailable;
 
     public HlsTranscodingService(
         IServiceScopeFactory scopeFactory,
@@ -30,6 +31,29 @@ public sealed class HlsTranscodingService : BackgroundService, IHlsTranscodeQueu
         _scopeFactory = scopeFactory;
         _env = env;
         _logger = logger;
+        _ffmpegAvailable = new Lazy<bool>(ProbeFfmpeg);
+    }
+
+    private bool ProbeFfmpeg()
+    {
+        try
+        {
+            using var proc = Process.Start(new ProcessStartInfo("ffmpeg", "-version")
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            });
+            if (proc == null) return false;
+            proc.WaitForExit(3000);
+            return proc.ExitCode == 0;
+        }
+        catch
+        {
+            _logger.LogInformation("FFmpeg not found on host; uploaded videos will stream directly via HTTP 206 byte-range.");
+            return false;
+        }
     }
 
     public void Enqueue(int videoId)
@@ -67,6 +91,13 @@ public sealed class HlsTranscodingService : BackgroundService, IHlsTranscodeQueu
 
         var video = await db.Videos.FirstOrDefaultAsync(v => v.Id == videoId, ct);
         if (video == null || YouTubeHelper.IsYouTubeUrl(video.VideoUrl)) return;
+
+        if (!_ffmpegAvailable.Value)
+        {
+            video.HlsStatus = "Direct";
+            await db.SaveChangesAsync(ct);
+            return;
+        }
 
         string? tempInput = null;
         try

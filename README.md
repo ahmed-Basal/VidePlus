@@ -4,20 +4,24 @@
 
 <br />
 
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Azure_Free-0078D4?style=for-the-badge&logo=microsoftazure&logoColor=white)](https://vidpulse-web-ahmed.azurewebsites.net)
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
 [![Next.js 15](https://img.shields.io/badge/Next.js-15-000000?style=for-the-badge&logo=nextdotjs&logoColor=white)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![SQL Server](https://img.shields.io/badge/SQL_Server-EF_Core_10-CC292B?style=for-the-badge&logo=microsoftsqlserver&logoColor=white)](https://learn.microsoft.com/ef/core/)
+[![Brevo Email](https://img.shields.io/badge/Brevo-REST_API_v3-0B996E?style=for-the-badge)](https://www.brevo.com/)
 [![HLS Adaptive](https://img.shields.io/badge/HLS-FFmpeg_%2B_hls.js-10B981?style=for-the-badge&logo=ffmpeg&logoColor=white)](https://ffmpeg.org/)
 [![Playwright E2E](https://img.shields.io/badge/Playwright_E2E-7%2F7_Passing-2EAD33?style=for-the-badge&logo=playwright&logoColor=white)](https://playwright.dev/)
-[![xUnit](https://img.shields.io/badge/xUnit-10%2F10_Passing-512BD4?style=for-the-badge)](backend/tests/VidPulse.Tests)
+[![xUnit](https://img.shields.io/badge/xUnit-13%2F13_Passing-512BD4?style=for-the-badge)](backend/tests/VidPulse.Tests)
 [![License: MIT](https://img.shields.io/badge/License-MIT-F59E0B?style=for-the-badge)](LICENSE)
 
 <p>
-  <strong>A full-stack YouTube-inspired video streaming platform</strong> built with <strong>.NET 10 Minimal API Vertical Slices</strong> and <strong>Next.js 15 App Router</strong> — featuring adaptive bitrate HLS transcoding, real-time SSE notifications, DB-persisted watch history &amp; playlists, and BFF cookie security.
+  <strong>A full-stack YouTube-inspired video streaming platform</strong> built with <strong>.NET 10 Minimal API Vertical Slices</strong> and <strong>Next.js 15</strong> — deployed 100% on <strong>Azure Free Tier</strong> with Azure SQL Serverless, Azure Blob Storage, Key Vault, Brevo transactional emails, adaptive HLS / HTTP 206 streaming, and real-time SSE notifications.
 </p>
 
 <p>
+  <a href="https://vidpulse-web-ahmed.azurewebsites.net"><strong>Live Demo (Azure)</strong></a> •
+  <a href="https://vidpulse-ahmed.azurewebsites.net/health"><strong>API Health</strong></a> •
   <a href="#-screenshots">Screenshots</a> •
   <a href="#-project-structure">Project Structure</a> •
   <a href="#-key-engineering-highlights">Features</a> •

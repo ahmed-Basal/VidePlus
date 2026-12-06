@@ -13,7 +13,20 @@ public sealed record NotificationDto(
     string Message,
     string? TargetUrl,
     bool IsRead,
-    DateTime CreatedAtUtc);
+    DateTime CreatedAtUtc)
+{
+    public string Title => Type switch
+    {
+        "NewVideo" => $"New video from {ActorName}",
+        "Comment" => $"New comment from {ActorName}",
+        "Like" => $"{ActorName} liked your video",
+        "Subscribe" => $"New subscriber: {ActorName}",
+        _ => ActorName
+    };
+
+    public string? LinkUrl => TargetUrl;
+    public DateTime CreatedAt => CreatedAtUtc;
+}
 
 public sealed class SseNotificationBroker
 {

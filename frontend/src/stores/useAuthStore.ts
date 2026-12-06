@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import type { UserDto } from "@/lib/types";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, clearAuthSession, getAccessToken, refreshAuthSession } from "@/lib/api";
 
 interface AuthState {
   user: UserDto | null;
@@ -16,18 +16,33 @@ export const useAuthStore = create<AuthState>((set) => ({
   setUser: (user) => set({ user, isLoading: false }),
   fetchMe: async () => {
     try {
-      const data = await apiFetch<{ user: UserDto | null }>("/api/auth/me");
-      set({ user: data.user, isLoading: false });
-      return data.user;
+      // If we don't have an in-memory access token yet (e.g. after full page reload),
+      // try direct /api/auth/me (works via HttpOnly cookie) which auto-refreshes on 401.
+      const user = await apiFetch<UserDto>("/api/auth/me");
+      set({ user, isLoading: false });
+      return user;
     } catch {
+      if (!getAccessToken()) {
+        const refreshed = await refreshAuthSession();
+        if (refreshed?.user) {
+          set({ user: refreshed.user, isLoading: false });
+          return refreshed.user;
+        }
+      }
       set({ user: null, isLoading: false });
       return null;
     }
   },
   logout: async () => {
     try {
-      await apiFetch("/api/auth/logout", { method: "POST" });
+      await apiFetch("/api/auth/logout", {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+    } catch {
+      // Clear local session regardless of network response
     } finally {
+      clearAuthSession();
       set({ user: null, isLoading: false });
     }
   },

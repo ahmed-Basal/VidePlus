@@ -106,14 +106,14 @@ export function VideoForm({ editVideoId }: { editVideoId?: number }) {
           body: JSON.stringify(values),
         });
         addToast("Video updated!", "success");
-        router.push(`/watch/${editVideoId}`);
+        router.push(`/watch?id=${editVideoId}`);
       } else {
         const created = await apiFetch<{ id: number }>("/api/videos", {
           method: "POST",
           body: JSON.stringify(values),
         });
         addToast("Video published!", "success");
-        router.push(`/watch/${created.id}`);
+        router.push(`/watch?id=${created.id}`);
       }
     } catch (err) {
       addToast(

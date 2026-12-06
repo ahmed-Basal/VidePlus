@@ -13,7 +13,7 @@ export const VideoCard = React.memo(function VideoCard({
 }) {
   return (
     <Link
-      href={`/watch/${video.id}`}
+      href={`/watch?id=${video.id}`}
       className="group flex flex-col gap-2.5 rounded-xl transition"
     >
       <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-zinc-900 border border-zinc-800/70">

@@ -2,14 +2,11 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { apiFetch } from "@/lib/api";
+import { API_BASE_URL, apiFetch } from "@/lib/api";
 import type { NotificationDto, NotificationsResponse } from "@/lib/types";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useNotificationStore } from "@/stores/useNotificationStore";
 import { useUiStore } from "@/stores/useUiStore";
-
-const PUBLIC_API_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(
@@ -67,7 +64,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
           if (cancelled) return;
 
           es = new EventSource(
-            `${PUBLIC_API_URL}/api/notifications/stream?ticket=${encodeURIComponent(ticket)}`
+            `${API_BASE_URL}/api/notifications/stream?ticket=${encodeURIComponent(ticket)}`
           );
 
           es.addEventListener("connected", () => {

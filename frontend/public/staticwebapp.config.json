@@ -1,0 +1,29 @@
+{
+  "routes": [
+    {
+      "route": "/watch/*",
+      "rewrite": "/watch/index.html"
+    },
+    {
+      "route": "/studio/edit/*",
+      "rewrite": "/studio/edit/index.html"
+    }
+  ],
+  "navigationFallback": {
+    "rewrite": "/index.html",
+    "exclude": [
+      "/_next/*",
+      "/images/*",
+      "*.{css,js,ico,png,jpg,jpeg,gif,svg,webp,woff,woff2,json,txt,map}"
+    ]
+  },
+  "globalHeaders": {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "SAMEORIGIN",
+    "Referrer-Policy": "strict-origin-when-cross-origin"
+  },
+  "mimeTypes": {
+    ".json": "application/json",
+    ".svg": "image/svg+xml"
+  }
+}

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using VidPulse.Api.Common;
 using VidPulse.Api.Features.Videos;
 using VidPulse.Api.Infrastructure.Data;
+using VidPulse.Api.Infrastructure.Email;
 using VidPulse.Api.Infrastructure.Notifications;
 
 namespace VidPulse.Api.Features.Interactions;
@@ -92,6 +93,8 @@ public sealed class InteractionEndpoints : IEndpoint
         HttpContext http,
         AppDbContext db,
         SseNotificationBroker broker,
+        IBackgroundEmailQueue emailQueue,
+        IConfiguration config,
         CancellationToken ct)
     {
         var userId = http.User.GetUserId();
@@ -134,6 +137,28 @@ public sealed class InteractionEndpoints : IEndpoint
             $"{authorName} commented on \"{video.Title}\"",
             $"/watch/{video.Id}",
             ct);
+
+        if (video.OwnerUserId > 0 && video.OwnerUserId != userId.Value)
+        {
+            var owner = await db.Users.AsNoTracking()
+                .Where(u => u.Id == video.OwnerUserId)
+                .Select(u => new { u.Email, u.Name })
+                .FirstOrDefaultAsync(ct);
+
+            if (!string.IsNullOrWhiteSpace(owner?.Email))
+            {
+                var baseUrl = (config["Frontend:BaseUrl"] ?? "http://localhost:3000").TrimEnd('/');
+                var preview = entity.Content.Length > 180 ? entity.Content[..180] + "..." : entity.Content;
+                emailQueue.EnqueueNotification(new QueuedNotificationEmail(
+                    owner.Email,
+                    owner.Name,
+                    $"New comment on \"{video.Title}\"",
+                    $"{authorName} commented on your video",
+                    $"\"{preview}\"",
+                    $"{baseUrl}/watch/{video.Id}",
+                    "View Comment"));
+            }
+        }
 
         return Results.Created($"/api/comments/{entity.Id}", new CommentDto(
             entity.Id,

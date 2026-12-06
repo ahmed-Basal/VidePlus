@@ -6,8 +6,8 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { PlaySquare, Loader2 } from "lucide-react";
-import { apiFetch } from "@/lib/api";
-import type { UserDto } from "@/lib/types";
+import { apiFetch, setAuthSession } from "@/lib/api";
+import type { AuthResponse } from "@/lib/types";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useUiStore } from "@/stores/useUiStore";
 
@@ -39,12 +39,13 @@ export default function RegisterPage() {
 
   const onSubmit = async (values: RegisterFormValues) => {
     try {
-      const res = await apiFetch<{ user: UserDto }>("/api/auth/register", {
+      const res = await apiFetch<AuthResponse>("/api/auth/register", {
         method: "POST",
         body: JSON.stringify(values),
       });
+      setAuthSession(res);
       setUser(res.user);
-      addToast("Account & channel created!", "success");
+      addToast("Account & channel created! Check your email to verify.", "success");
       router.push("/studio");
     } catch (err) {
       setError("root", {

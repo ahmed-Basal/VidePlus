@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using VidPulse.Api.Common;
 using VidPulse.Api.Infrastructure.Data;
+using VidPulse.Api.Infrastructure.Email;
 using VidPulse.Api.Infrastructure.Notifications;
 using VidPulse.Api.Infrastructure.Storage;
 using VidPulse.Api.Infrastructure.Streaming;
@@ -381,7 +382,9 @@ public sealed partial class VideoEndpoints : IEndpoint
         HttpContext http,
         AppDbContext db,
         SseNotificationBroker broker,
+        IBackgroundEmailQueue emailQueue,
         IHlsTranscodeQueue hlsQueue,
+        IConfiguration config,
         CancellationToken ct)
     {
         var userId = http.User.GetUserId();
@@ -448,23 +451,39 @@ public sealed partial class VideoEndpoints : IEndpoint
             hlsQueue.Enqueue(entity.Id);
         }
 
-        // Notify subscribers in real time via SSE
-        var subscriberIds = await db.Subscriptions.AsNoTracking()
+        // Notify subscribers in real time via SSE + Brevo email
+        var subscribers = await db.Subscriptions.AsNoTracking()
             .Where(s => s.ChannalId == channel.Id)
-            .Select(s => s.AppUserId)
+            .Join(db.Users.AsNoTracking(),
+                s => s.AppUserId,
+                u => u.Id,
+                (s, u) => new { u.Id, u.Email, u.Name })
             .ToListAsync(ct);
 
-        foreach (var subUserId in subscriberIds)
+        var frontendBaseUrl = (config["Frontend:BaseUrl"] ?? "http://localhost:3000").TrimEnd('/');
+        foreach (var sub in subscribers)
         {
             await broker.PublishAsync(
                 db,
-                subUserId,
+                sub.Id,
                 userId.Value,
                 channel.Name,
                 "NewVideo",
                 $"{channel.Name} uploaded: {entity.Title}",
                 $"/watch/{entity.Id}",
                 ct);
+
+            if (sub.Id != userId.Value && !string.IsNullOrWhiteSpace(sub.Email))
+            {
+                emailQueue.EnqueueNotification(new QueuedNotificationEmail(
+                    sub.Email,
+                    sub.Name,
+                    $"{channel.Name} uploaded a new video",
+                    $"New upload from {channel.Name}",
+                    $"{channel.Name} just published \"{entity.Title}\" on VidPulse.",
+                    $"{frontendBaseUrl}/watch/{entity.Id}",
+                    "Watch Now"));
+            }
         }
 
         return Results.Created($"/api/videos/{entity.Id}", new { id = entity.Id, title = entity.Title });

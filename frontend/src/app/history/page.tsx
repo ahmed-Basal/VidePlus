@@ -132,7 +132,7 @@ export default function HistoryPage() {
                 className="group flex items-start justify-between gap-3 rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-3 hover:bg-zinc-900/70 transition"
               >
                 <Link
-                  href={`/watch/${item.videoId}`}
+                  href={`/watch?id=${item.videoId}`}
                   className="flex flex-1 gap-3 sm:gap-4 min-w-0"
                 >
                   <div className="relative aspect-video w-36 sm:w-44 shrink-0 overflow-hidden rounded-xl bg-zinc-950">

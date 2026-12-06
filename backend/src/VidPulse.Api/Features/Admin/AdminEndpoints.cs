@@ -2,11 +2,13 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using VidPulse.Api.Common;
 using VidPulse.Api.Infrastructure.Data;
+using VidPulse.Api.Infrastructure.Email;
 
 namespace VidPulse.Api.Features.Admin;
 
 public sealed record UpdateUserRolesRequest(string[] Roles);
 public sealed record SaveCategoryRequest(string Name);
+public sealed record TestEmailRequest(string ToEmail);
 
 public sealed class AdminEndpoints : IEndpoint
 {
@@ -25,6 +27,32 @@ public sealed class AdminEndpoints : IEndpoint
         admin.MapPost("/categories", CreateCategoryAsync);
         admin.MapPut("/categories/{id:int}", UpdateCategoryAsync);
         admin.MapDelete("/categories/{id:int}", DeleteCategoryAsync);
+        admin.MapPost("/email/test", SendTestEmailAsync);
+    }
+
+    private static async Task<IResult> SendTestEmailAsync(
+        TestEmailRequest req,
+        IEmailService emailService,
+        IConfiguration config,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(req.ToEmail) || !InputValidation.IsValidEmail(req.ToEmail))
+        {
+            return Results.BadRequest(new { message = "A valid recipient email address is required." });
+        }
+
+        var frontendUrl = (config["Frontend:BaseUrl"] ?? "http://localhost:3000").TrimEnd('/');
+        var res = await emailService.SendNotificationAsync(
+            req.ToEmail.Trim(),
+            "VidPulse Admin",
+            "VidPulse Brevo Test Email",
+            "Brevo Email Integration is Live!",
+            "This test email confirms that VidPulse on Azure is successfully delivering transactional emails via Brevo REST API v3.",
+            frontendUrl,
+            "Open VidPulse",
+            ct);
+
+        return Results.Ok(res);
     }
 
     private static async Task<IResult> GetCategoriesAsync(AppDbContext db, CancellationToken ct)

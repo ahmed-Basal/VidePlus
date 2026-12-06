@@ -264,7 +264,7 @@ export default function StudioPage() {
                           />
                           <div className="min-w-0">
                             <Link
-                              href={`/watch/${v.id}`}
+                              href={`/watch?id=${v.id}`}
                               className="font-medium text-zinc-100 hover:text-red-400 line-clamp-1"
                             >
                               {v.title}
@@ -286,7 +286,7 @@ export default function StudioPage() {
                       <td className="px-4 py-3 text-right">
                         <div className="inline-flex items-center gap-2">
                           <Link
-                            href={`/studio/edit/${v.id}`}
+                            href={`/studio/edit?id=${v.id}`}
                             className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-white"
                             title="Edit"
                           >
@@ -374,7 +374,7 @@ export default function StudioPage() {
                         className="flex items-center justify-between gap-3 rounded-xl bg-zinc-950/60 px-3.5 py-2.5 text-sm"
                       >
                         <Link
-                          href={`/watch/${v.id}`}
+                          href={`/watch?id=${v.id}`}
                           className="truncate font-medium text-zinc-200 hover:text-red-400"
                         >
                           {v.title}

@@ -246,7 +246,7 @@ export default function PlaylistsPage() {
                       className="flex items-start justify-between gap-3 rounded-xl border border-zinc-800/70 bg-zinc-950/60 p-2.5"
                     >
                       <Link
-                        href={`/watch/${v.id}`}
+                        href={`/watch?id=${v.id}`}
                         className="flex flex-1 gap-3 min-w-0"
                       >
                         <div className="aspect-video w-36 shrink-0 overflow-hidden rounded-lg bg-zinc-900">

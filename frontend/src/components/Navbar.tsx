@@ -20,7 +20,7 @@ import {
   X,
   CheckCheck,
 } from "lucide-react";
-import { apiFetch, formatRelativeDate } from "@/lib/api";
+import { apiFetch, formatRelativeDate, normalizeAppRoute } from "@/lib/api";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useNotificationStore } from "@/stores/useNotificationStore";
 import { useUiStore } from "@/stores/useUiStore";
@@ -69,7 +69,7 @@ export function Navbar() {
     markRead(id);
     apiFetch(`/api/notifications/${id}/read`, { method: "PATCH" }).catch(() => {});
     setNotifOpen(false);
-    if (linkUrl) router.push(linkUrl);
+    if (linkUrl) router.push(normalizeAppRoute(linkUrl));
   };
 
   const handleMarkAllRead = async () => {
