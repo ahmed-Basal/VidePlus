@@ -372,9 +372,9 @@ next-env.d.ts
 *.tsbuildinfo
 
 # Local uploaded media
-src/VidPulse.Api/wwwroot/uploads/
+backend/src/VidPulse.Api/wwwroot/uploads/
 
 # HLS segments & Playwright outputs
-src/VidPulse.Api/wwwroot/hls/
-web/test-results/
-web/playwright-report/
+backend/src/VidPulse.Api/wwwroot/hls/
+frontend/test-results/
+frontend/playwright-report/

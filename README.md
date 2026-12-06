@@ -10,7 +10,7 @@
 [![SQL Server](https://img.shields.io/badge/SQL_Server-EF_Core_10-CC292B?style=for-the-badge&logo=microsoftsqlserver&logoColor=white)](https://learn.microsoft.com/ef/core/)
 [![HLS Adaptive](https://img.shields.io/badge/HLS-FFmpeg_%2B_hls.js-10B981?style=for-the-badge&logo=ffmpeg&logoColor=white)](https://ffmpeg.org/)
 [![Playwright E2E](https://img.shields.io/badge/Playwright_E2E-7%2F7_Passing-2EAD33?style=for-the-badge&logo=playwright&logoColor=white)](https://playwright.dev/)
-[![xUnit](https://img.shields.io/badge/xUnit-10%2F10_Passing-512BD4?style=for-the-badge)](tests/VidPulse.Tests)
+[![xUnit](https://img.shields.io/badge/xUnit-10%2F10_Passing-512BD4?style=for-the-badge)](backend/tests/VidPulse.Tests)
 [![License: MIT](https://img.shields.io/badge/License-MIT-F59E0B?style=for-the-badge)](LICENSE)
 
 <p>
@@ -19,10 +19,10 @@
 
 <p>
   <a href="#-screenshots">Screenshots</a> •
+  <a href="#-project-structure">Project Structure</a> •
   <a href="#-key-engineering-highlights">Features</a> •
   <a href="#-architecture">Architecture</a> •
   <a href="#-quick-start">Quick Start</a> •
-  <a href="#-api--database-reference">API &amp; Schema</a> •
   <a href="#-testing">Testing</a>
 </p>
 
@@ -117,39 +117,71 @@ flowchart LR
 
 ---
 
+## 📁 Project Structure
+
+The repository is cleanly split into dedicated **`backend/`** and **`frontend/`** directories:
+
+```text
+VidePlus/
+├── backend/                          # .NET 10 Minimal API (Pure Vertical Slices)
+│   ├── VidPulse.slnx                 # Solution file
+│   ├── src/VidPulse.Api/
+│   │   ├── Common/                   # IEndpoint, Roles, Claims, InputValidation, YouTubeHelper
+│   │   ├── Features/                 # 8 Vertical Slices (Admin, Auth, Channels, History, Interactions, Notifications, Playlists, Videos)
+│   │   ├── Infrastructure/           # Auth (JWT), Data (EF Core), Notifications (SSE), Storage, Streaming (FFmpeg HLS)
+│   │   └── Program.cs
+│   └── tests/VidPulse.Tests/         # xUnit Tests (10/10 passing)
+├── frontend/                         # Next.js 15 App Router (React 19 + TypeScript + Tailwind + hls.js)
+│   ├── e2e/vidpulse.spec.ts          # Playwright E2E Suite (7/7 passing)
+│   ├── src/
+│   │   ├── app/                      # Pages (/, /watch/[id], /subscriptions, /history, /playlists, /studio, /admin) + BFF /api/*
+│   │   ├── components/               # Navbar, VideoCard, WatchClient (hls.js), VideoForm, Providers (SSE)
+│   │   ├── lib/                      # api.ts, bff.ts, types.ts
+│   │   └── stores/                   # Zustand stores (auth, notifications, ui)
+│   ├── .env.example
+│   └── package.json
+├── docs/                             # Brand SVG banner & live app screenshots
+├── dev.ps1                           # One-command launcher (starts Backend :5000 + Frontend :3000)
+└── LICENSE                           # MIT License
+```
+
+---
+
 ## 🚀 Quick Start
 
-### Prerequisites
+### Option A — One Command (Windows PowerShell)
+
+```powershell
+.\dev.ps1
+```
+
+This launches **Backend API** on `http://localhost:5000` and **Frontend** on `http://localhost:3000` automatically.
+
+### Option B — Manual Setup
+
+#### Prerequisites
 
 - **.NET 10 SDK** (or newer with `DOTNET_ROLL_FORWARD=Major`)
 - **Node.js 20+** and **npm**
 - **SQL Server** (local instance or Azure SQL)
 - **FFmpeg** on `PATH` (for adaptive HLS transcoding of uploaded videos)
 
-### 1. Start the Backend API
+#### 1. Start the Backend API
 
 ```powershell
 # Optional if running on a newer .NET SDK (e.g. .NET 11 RC)
 $env:DOTNET_ROLL_FORWARD = "Major"
 
-dotnet run --project src/VidPulse.Api/VidPulse.Api.csproj
+dotnet run --project backend/src/VidPulse.Api/VidPulse.Api.csproj
 ```
 
 API listens on `http://localhost:5000` and automatically initializes the database schema and seed data on startup.
 
-### 2. Start the Next.js Frontend
-
-Create `web/.env.local`:
-
-```env
-API_BASE_URL=http://localhost:5000
-NEXT_PUBLIC_API_URL=http://localhost:5000
-```
-
-Install dependencies and start the dev server:
+#### 2. Start the Next.js Frontend
 
 ```powershell
-cd web
+cd frontend
+cp .env.example .env.local
 npm install
 npm run dev
 ```
@@ -214,9 +246,9 @@ erDiagram
 </details>
 
 <details>
-<summary><strong>Configuration &amp; Project Structure</strong></summary>
+<summary><strong>Configuration &amp; Environment Variables</strong></summary>
 
-#### Backend (`src/VidPulse.Api/appsettings.json`)
+#### Backend (`backend/src/VidPulse.Api/appsettings.json`)
 
 | Key | Description |
 |---|---|
@@ -227,30 +259,12 @@ erDiagram
 | `CloudinarySettings:CloudName`, `ApiKey`, `ApiSecret` | Optional Cloudinary fallback configuration |
 | `KeyVaultUri` | Optional Azure Key Vault URI for production secrets |
 
-#### Frontend (`web/.env.local`)
+#### Frontend (`frontend/.env.local`)
 
 | Variable | Description |
 |---|---|
 | `API_BASE_URL` | Server-side URL used by Next.js BFF routes (`http://localhost:5000`) |
 | `NEXT_PUBLIC_API_URL` | Browser URL used for direct SSE, HLS, and HTTP 206 video range streams (`http://localhost:5000`) |
-
-#### Repository Layout
-
-```text
-VidPulse.slnx
-├── docs/
-│   ├── assets/vidpulse-banner.svg
-│   └── screenshots/                # Live app screenshots
-├── src/VidPulse.Api/
-│   ├── Common/                     # IEndpoint, Roles, ClaimsExtensions, InputValidation, YouTubeHelper
-│   ├── Features/                   # Admin, Auth, Channels, History, Interactions, Notifications, Playlists, Videos
-│   ├── Infrastructure/             # Auth, Data, Notifications (SSE), Storage, Streaming (FFmpeg HLS)
-│   └── Program.cs
-├── tests/VidPulse.Tests/           # Architecture, Auth/SSE, InputValidation & Slice tests (xUnit)
-└── web/
-    ├── e2e/vidpulse.spec.ts        # Full Playwright E2E suite
-    └── src/                        # Next.js 15 App Router pages, BFF routes, components & Zustand stores
-```
 
 </details>
 
@@ -260,8 +274,8 @@ VidPulse.slnx
 
 | Suite | Command | Coverage |
 |---|---|---|
-| **Backend (`xUnit`)** | `dotnet test VidPulse.slnx` | **10/10 passing** — Vertical slice isolation, JWT/refresh rotation, SSE broker, magic-byte upload validation, Watch History &amp; Playlists |
-| **End-to-End (`Playwright`)** | `cd web && npx playwright test --reporter=list` | **7/7 passing** — Auth persistence, Subscriptions feed, DB Watch History, Watch Later &amp; Playlists CRUD, live FFmpeg HLS transcode + `hls.js` quality switch, `429` rate limiting + `400` spoofed upload rejection, mobile `375x812` layout |
+| **Backend (`xUnit`)** | `dotnet test backend/VidPulse.slnx` | **10/10 passing** — Vertical slice isolation, JWT/refresh rotation, SSE broker, magic-byte upload validation, Watch History &amp; Playlists |
+| **End-to-End (`Playwright`)** | `cd frontend && npx playwright test --reporter=list` | **7/7 passing** — Auth persistence, Subscriptions feed, DB Watch History, Watch Later &amp; Playlists CRUD, live FFmpeg HLS transcode + `hls.js` quality switch, `429` rate limiting + `400` spoofed upload rejection, mobile `375x812` layout |
 
 ---
 
