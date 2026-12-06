@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="VidPulse — Full-Stack Video Streaming Platform">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#09090b" />
+      <stop offset="55%" stop-color="#111115" />
+      <stop offset="100%" stop-color="#18181b" />
+    </linearGradient>
+    <radialGradient id="glow" cx="18%" cy="50%" r="48%">
+      <stop offset="0%" stop-color="#dc2626" stop-opacity="0.32" />
+      <stop offset="55%" stop-color="#dc2626" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#dc2626" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="glowRight" cx="88%" cy="22%" r="38%">
+      <stop offset="0%" stop-color="#ef4444" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#ef4444" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="iconGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ef4444" />
+      <stop offset="100%" stop-color="#b91c1c" />
+    </linearGradient>
+    <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.1" fill="#ffffff" fill-opacity="0.06" />
+    </pattern>
+  </defs>
+
+  <rect width="1200" height="320" rx="20" fill="url(#bg)" />
+  <rect width="1200" height="320" rx="20" fill="url(#dots)" />
+  <rect width="1200" height="320" rx="20" fill="url(#glow)" />
+  <rect width="1200" height="320" rx="20" fill="url(#glowRight)" />
+  <rect x="1" y="1" width="1198" height="318" rx="19" fill="none" stroke="#27272a" stroke-width="1.5" />
+
+  <!-- Decorative Waveform -->
+  <g stroke="#ef4444" stroke-opacity="0.22" stroke-width="2" fill="none" stroke-linecap="round">
+    <path d="M 860 95 L 875 95 L 885 65 L 897 125 L 910 50 L 923 138 L 936 78 L 948 110 L 960 95 L 1120 95" />
+    <path d="M 900 235 L 950 235 L 960 215 L 972 252 L 984 205 L 996 258 L 1008 225 L 1020 235 L 1130 235" stroke-opacity="0.15" />
+  </g>
+
+  <!-- Brand Icon Mark -->
+  <g transform="translate(88, 92)">
+    <rect x="0" y="0" width="116" height="116" rx="28" fill="url(#iconGrad)" />
+    <rect x="2" y="2" width="112" height="112" rx="26" fill="none" stroke="#fca5a5" stroke-opacity="0.35" stroke-width="1.5" />
+    <polygon points="46,35 46,81 84,58" fill="#ffffff" />
+  </g>
+
+  <!-- Title & Subtitle -->
+  <text x="236" y="142" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="68" font-weight="800" letter-spacing="-1.5" fill="#ffffff">
+    Vid<tspan fill="#ef4444">Pulse</tspan>
+  </text>
+  <text x="238" y="182" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="21" font-weight="500" fill="#a1a1aa">
+    Full-Stack Video Streaming · .NET 10 Vertical Slices · Next.js 15 BFF
+  </text>
+
+  <!-- Feature Pills -->
+  <g transform="translate(238, 214)" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600">
+    <g transform="translate(0, 0)">
+      <rect width="174" height="34" rx="17" fill="#18181b" stroke="#3f3f46" />
+      <circle cx="18" cy="17" r="4" fill="#10b981" />
+      <text x="31" y="22" fill="#e4e4e7">Adaptive HLS 360p/720p</text>
+    </g>
+    <g transform="translate(186, 0)">
+      <rect width="136" height="34" rx="17" fill="#18181b" stroke="#3f3f46" />
+      <circle cx="18" cy="17" r="4" fill="#ef4444" />
+      <text x="31" y="22" fill="#e4e4e7">Real-Time SSE</text>
+    </g>
+    <g transform="translate(334, 0)">
+      <rect width="166" height="34" rx="17" fill="#18181b" stroke="#3f3f46" />
+      <circle cx="18" cy="17" r="4" fill="#38bdf8" />
+      <text x="31" y="22" fill="#e4e4e7">HTTP 206 Streaming</text>
+    </g>
+    <g transform="translate(512, 0)">
+      <rect width="144" height="34" rx="17" fill="#18181b" stroke="#3f3f46" />
+      <circle cx="18" cy="17" r="4" fill="#f59e0b" />
+      <text x="31" y="22" fill="#e4e4e7">Playwright E2E</text>
+    </g>
+  </g>
+</svg>

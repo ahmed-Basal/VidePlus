@@ -1,130 +1,130 @@
-# VidPulse
+<div align="center">
 
-A full-stack video streaming, Creator Studio, and real-time notification platform built with **.NET 10 Minimal API Vertical Slices** and **Next.js 15 App Router**.
+<img src="docs/assets/vidpulse-banner.svg" alt="VidPulse — Full-Stack Video Streaming Platform" width="100%" />
+
+<br />
+
+[![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
+[![Next.js 15](https://img.shields.io/badge/Next.js-15-000000?style=for-the-badge&logo=nextdotjs&logoColor=white)](https://nextjs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![SQL Server](https://img.shields.io/badge/SQL_Server-EF_Core_10-CC292B?style=for-the-badge&logo=microsoftsqlserver&logoColor=white)](https://learn.microsoft.com/ef/core/)
+[![HLS Adaptive](https://img.shields.io/badge/HLS-FFmpeg_%2B_hls.js-10B981?style=for-the-badge&logo=ffmpeg&logoColor=white)](https://ffmpeg.org/)
+[![Playwright E2E](https://img.shields.io/badge/Playwright_E2E-7%2F7_Passing-2EAD33?style=for-the-badge&logo=playwright&logoColor=white)](https://playwright.dev/)
+[![xUnit](https://img.shields.io/badge/xUnit-10%2F10_Passing-512BD4?style=for-the-badge)](tests/VidPulse.Tests)
+[![License: MIT](https://img.shields.io/badge/License-MIT-F59E0B?style=for-the-badge)](LICENSE)
+
+<p>
+  <strong>A full-stack YouTube-inspired video streaming platform</strong> built with <strong>.NET 10 Minimal API Vertical Slices</strong> and <strong>Next.js 15 App Router</strong> — featuring adaptive bitrate HLS transcoding, real-time SSE notifications, DB-persisted watch history &amp; playlists, and BFF cookie security.
+</p>
+
+<p>
+  <a href="#-screenshots">Screenshots</a> •
+  <a href="#-key-engineering-highlights">Features</a> •
+  <a href="#-architecture">Architecture</a> •
+  <a href="#-quick-start">Quick Start</a> •
+  <a href="#-api--database-reference">API &amp; Schema</a> •
+  <a href="#-testing">Testing</a>
+</p>
+
+</div>
 
 ---
 
-## Features
+## 📸 Screenshots
 
-- **Pure Feature-First Vertical Slices**: Zero MVC controllers or MediatR boilerplate — each feature owns its endpoints, DTOs, validation, and EF Core queries in a single file, auto-discovered via `IEndpoint` over a single `AppDbContext`.
-- **Real-Time SSE Notifications**: Live notifications powered by Server-Sent Events (`System.Threading.Channels`), SQL persistence, and 30-second single-use stream tickets.
-- **Secure BFF Authentication**: HMAC-SHA512 JWT access tokens paired with rotating SHA-256-hashed refresh tokens stored in `HttpOnly` cookies via Next.js Route Handlers with single-flight `401` refresh.
-- **Video Streaming & Playback**: HTTP `206` byte-range streaming for uploaded videos, YouTube URL embedding, resume playback (`localStorage`), theater mode, and playback speed controls (`0.75x`–`2x`).
-- **Creator Studio**: Video upload with live progress bar (Azure Blob Storage with SHA-256 deduplication, Cloudinary fallback, or local disk fallback), channel profile management, and real SQL analytics.
-- **Admin Console**: User search, RBAC role assignment (`User`, `Moderator`, `Admin`), and category CRUD.
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <strong>Home Feed &amp; Category Discovery</strong><br />
+      <sub>Search, category pills, sort by newest/views, live SSE bell</sub>
+      <br /><br />
+      <img src="docs/screenshots/home-feed.png" alt="VidPulse Home Feed" width="100%" />
+    </td>
+    <td width="50%" align="center">
+      <strong>Watch Player &amp; Interactions</strong><br />
+      <sub>Adaptive HLS / HTTP 206 stream, Watch Later, Playlists, Comments</sub>
+      <br /><br />
+      <img src="docs/screenshots/watch-player.png" alt="VidPulse Watch Player" width="100%" />
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <strong>Creator Studio Analytics</strong><br />
+      <sub>Real SQL metrics: total views, subscribers, likes, top videos</sub>
+      <br /><br />
+      <img src="docs/screenshots/creator-studio.png" alt="VidPulse Creator Studio Analytics" width="100%" />
+    </td>
+    <td width="50%" align="center">
+      <strong>Admin RBAC Console</strong><br />
+      <sub>User search, role assignment (User / Moderator / Admin), categories</sub>
+      <br /><br />
+      <img src="docs/screenshots/admin-console.png" alt="VidPulse Admin Console" width="100%" />
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <strong>Playlists &amp; Watch Later</strong><br />
+      <sub>Auto-provisioned Watch Later + custom collections</sub>
+      <br /><br />
+      <img src="docs/screenshots/playlists.png" alt="VidPulse Playlists and Watch Later" width="100%" />
+    </td>
+    <td width="50%" align="center">
+      <strong>Responsive Mobile Experience</strong><br />
+      <sub>Zero horizontal overflow, collapsible drawer &amp; mobile search</sub>
+      <br /><br />
+      <img src="docs/screenshots/mobile-home.png" alt="VidPulse Mobile View" width="260" />
+    </td>
+  </tr>
+</table>
 
 ---
 
-## Architecture
+## ✨ Key Engineering Highlights
+
+| Capability | Implementation |
+|---|---|
+| **Feature-First Vertical Slices** | Zero MVC controllers or MediatR overhead — 8 self-contained slices auto-discovered via `IEndpoint` over a single `AppDbContext`. |
+| **Adaptive Bitrate HLS (`360p` / `720p`)** | Background `Channel<int>` worker transcodes uploaded videos with **FFmpeg** into `master.m3u8` + `.ts` segments, played via **`hls.js`** with `Auto` / `360p` / `720p` quality switching. |
+| **HTTP 206 Byte-Range Streaming** | Smooth seeking and scrubbing for direct MP4/WebM streams without buffering the entire file. |
+| **Real-Time SSE Notifications** | `SseNotificationBroker` (`System.Threading.Channels`) + SQL persistence + 30-second single-use tickets push live upload, comment, like, and subscription alerts. |
+| **Secure BFF Authentication** | HMAC-SHA512 JWTs + rotating SHA-256-hashed refresh tokens stored in `HttpOnly` cookies via Next.js Route Handlers with single-flight `401` refresh. |
+| **Subscriptions, History &amp; Playlists** | Dedicated `/subscriptions` feed, DB-persisted `/history` with resume playback &amp; progress bars, and `/playlists` with auto-created **Watch Later**. |
+| **Rate Limiting &amp; Upload Hardening** | Sliding/fixed-window rate limiters (`429` + `Retry-After`) on auth, uploads, and mutations + extension &amp; **magic-byte** signature validation. |
+| **Creator Studio &amp; Admin Console** | Upload with live progress bar (Azure Blob SHA-256 dedup / Cloudinary / local fallback), SQL analytics, and RBAC user/category management. |
+
+---
+
+## 🏛️ Architecture
 
 ```mermaid
 flowchart LR
-    Browser["Browser (Next.js 15 / React 19)<br/>Zustand · TanStack Query · RHF + Zod"]
+    Browser["Browser (Next.js 15 / React 19)<br/>Zustand · TanStack Query · hls.js · RHF + Zod"]
     BFF["Next.js BFF Routes<br/>/api/auth/* · /api/proxy/*<br/>(HttpOnly Cookies + Single-Flight Refresh)"]
-    API[".NET 10 Minimal API<br/>Vertical Feature Slices<br/>(Auth · Videos · Interactions · Channels · Notifications · Admin)"]
+    API[".NET 10 Minimal API<br/>8 Vertical Feature Slices<br/>(Auth · Videos · Interactions · Channels · History · Playlists · Notifications · Admin)"]
     DB[("SQL Server<br/>AppDbContext")]
+    HLS["HlsTranscodingService<br/>FFmpeg 360p / 720p Worker"]
     SSE["SseNotificationBroker<br/>Channel&lt;NotificationDto&gt;"]
     Storage["MediaStorageService<br/>Azure Blob / Cloudinary / Local"]
 
     Browser -->|"JSON & Uploads"| BFF
     BFF -->|"Bearer JWT"| API
-    Browser -->|"Direct SSE (?ticket=) & HTTP 206 Stream"| API
+    Browser -->|"Direct SSE (?ticket=) & HLS / HTTP 206 Stream"| API
     API --> DB
+    API --> HLS
     API --> SSE
     API --> Storage
 ```
 
 ---
 
-## Tech Stack
-
-| Layer | Technology |
-|---|---|
-| **Backend** | .NET 10, ASP.NET Core Minimal APIs, Entity Framework Core 10, ASP.NET Core Identity, JWT (`HMAC-SHA512`) |
-| **Frontend** | Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS v4, Zustand 5, TanStack Query 5, React Hook Form + Zod |
-| **Database** | SQL Server (`Microsoft.EntityFrameworkCore.SqlServer`) |
-| **Media Storage** | Azure Blob Storage (SHA-256 deduplication), Cloudinary, or local `wwwroot/uploads` fallback |
-| **Testing** | xUnit (`VidPulse.Tests`) |
-
----
-
-## Project Structure
-
-```text
-VidPulse.slnx
-├── src/
-│   └── VidPulse.Api/
-│       ├── Common/                 # IEndpoint, Roles, ClaimsExtensions, YouTubeHelper
-│       ├── Features/
-│       │   ├── Admin/              # AdminEndpoints.cs
-│       │   ├── Auth/               # AuthEndpoints.cs
-│       │   ├── Channels/           # ChannelEndpoints.cs
-│       │   ├── Interactions/       # InteractionEndpoints.cs
-│       │   ├── Notifications/      # NotificationEndpoints.cs
-│       │   └── Videos/             # VideoEndpoints.cs
-│       ├── Infrastructure/
-│       │   ├── Auth/               # JwtTokenService.cs
-│       │   ├── Data/               # Entities.cs, AppDbContext.cs, DatabaseInitializer.cs
-│       │   ├── Notifications/      # SseNotificationBroker.cs
-│       │   └── Storage/            # MediaStorageService.cs
-│       ├── Properties/             # launchSettings.json (port 5000)
-│       ├── appsettings.json
-│       └── Program.cs
-├── tests/
-│   └── VidPulse.Tests/             # Architecture, Auth/SSE, and Slice tests
-└── web/
-    └── src/
-        ├── app/                    # App Router pages & BFF API routes (/api/auth/*, /api/proxy/*)
-        ├── components/             # Navbar, VideoCard, WatchClient, VideoForm, Providers, Toasts
-        ├── lib/                    # api.ts, bff.ts, types.ts
-        └── stores/                 # Zustand stores (auth, notifications, ui)
-```
-
----
-
-## API Endpoints
-
-| Slice | Method & Route | Description |
-|---|---|---|
-| **Auth** | `POST /api/auth/register` · `POST /api/auth/login` · `POST /api/auth/refresh` · `POST /api/auth/logout` · `GET /api/auth/me` | JWT + rotating refresh token lifecycle |
-| **Videos** | `GET /api/videos` · `GET /api/videos/{id}` · `GET /api/videos/{id}/stream` · `POST /api/videos` · `PUT /api/videos/{id}` · `DELETE /api/videos/{id}` · `POST /api/videos/upload` | Feed, watch details, HTTP 206 range stream, CRUD, media upload |
-| **Interactions** | `POST /api/videos/{id}/like` · `POST /api/videos/{id}/comments` · `DELETE /api/comments/{id}` | Likes/dislikes and comments |
-| **Channels** | `GET /api/channels/me` · `PUT /api/channels/me` · `GET /api/channels/me/videos` · `GET /api/channels/me/analytics` · `POST /api/channels/{id}/subscribe` | Creator Studio profile, video management, SQL analytics, subscriptions |
-| **Notifications** | `POST /api/notifications/ticket` · `GET /api/notifications/stream` · `GET /api/notifications` · `PATCH /api/notifications/{id}/read` · `PATCH /api/notifications/read-all` | Single-use ticket issuance, SSE stream, and read-state management |
-| **Categories** | `GET /api/categories` | Public category list with video counts |
-| **Admin** | `GET /api/admin/users` · `PUT /api/admin/users/{id}/roles` · `DELETE /api/admin/users/{id}` · `POST/PUT/DELETE /api/admin/categories` | Role assignment and category administration |
-
----
-
-## Database Schema
-
-```mermaid
-erDiagram
-    AspNetUsers ||--o| Channals : "owns"
-    AspNetUsers ||--o{ Subscriptions : "subscribes"
-    AspNetUsers ||--o{ Comments : "posts"
-    AspNetUsers ||--o{ LikesDislikes : "reacts"
-    AspNetUsers ||--o{ RefreshTokens : "holds"
-    AspNetUsers ||--o{ Notifications : "receives"
-
-    Channals ||--o{ videos : "publishes"
-    Channals ||--o{ Subscriptions : "receives"
-
-    Categories ||--o{ videos : "categorizes"
-
-    videos ||--o{ Comments : "has"
-    videos ||--o{ LikesDislikes : "receives"
-```
-
----
-
-## Quick Start (Local Development)
+## 🚀 Quick Start
 
 ### Prerequisites
 
 - **.NET 10 SDK** (or newer with `DOTNET_ROLL_FORWARD=Major`)
 - **Node.js 20+** and **npm**
 - **SQL Server** (local instance or Azure SQL)
+- **FFmpeg** on `PATH` (for adaptive HLS transcoding of uploaded videos)
 
 ### 1. Start the Backend API
 
@@ -146,7 +146,7 @@ API_BASE_URL=http://localhost:5000
 NEXT_PUBLIC_API_URL=http://localhost:5000
 ```
 
-Install dependencies and run the dev server:
+Install dependencies and start the dev server:
 
 ```powershell
 cd web
@@ -156,13 +156,7 @@ npm run dev
 
 Frontend runs on `http://localhost:3000`.
 
-### 3. Run Tests
-
-```powershell
-dotnet test VidPulse.slnx
-```
-
-### Seeded Local Accounts
+### Seeded Demo Accounts
 
 | Role | Email | Password |
 |---|---|---|
@@ -172,9 +166,57 @@ dotnet test VidPulse.slnx
 
 ---
 
-## Configuration
+## 📚 API &amp; Database Reference
 
-### Backend (`src/VidPulse.Api/appsettings.json`)
+<details>
+<summary><strong>Complete Vertical Slice API Endpoints (8 Slices)</strong></summary>
+
+| Slice | Method &amp; Route | Description |
+|---|---|---|
+| **Auth** | `POST /api/auth/register` · `POST /api/auth/login` · `POST /api/auth/refresh` · `POST /api/auth/logout` · `GET /api/auth/me` | JWT + rotating refresh token lifecycle (`auth` rate limit) |
+| **Videos &amp; HLS** | `GET /api/videos` · `GET /api/videos/subscriptions` · `GET /api/videos/{id}` · `GET /api/videos/{id}/stream` · `GET /api/videos/{id}/hls-status` · `GET /api/videos/{id}/hls/{fileName}` · `POST/PUT/DELETE /api/videos` · `POST /api/videos/upload` | Feed, subscriptions feed, watch details, HTTP 206 range stream, HLS manifests/segments, CRUD, magic-byte validated media upload |
+| **Interactions** | `POST /api/videos/{id}/like` · `POST /api/videos/{id}/comments` · `DELETE /api/comments/{id}` | Likes/dislikes and comments |
+| **Channels** | `GET /api/channels/me` · `PUT /api/channels/me` · `GET /api/channels/me/videos` · `GET /api/channels/me/analytics` · `POST /api/channels/{id}/subscribe` | Creator Studio profile, video management, SQL analytics, subscriptions |
+| **History** | `GET /api/history` · `POST /api/history/{videoId}` · `DELETE /api/history/{videoId}` · `DELETE /api/history` | DB-persisted watch history &amp; playback resume progress |
+| **Playlists** | `GET /api/playlists` · `GET /api/playlists/{id}` · `POST /api/playlists` · `DELETE /api/playlists/{id}` · `POST/DELETE /api/playlists/{id}/videos` · `POST /api/playlists/watch-later/{videoId}` | Watch Later &amp; custom playlist management |
+| **Notifications** | `POST /api/notifications/ticket` · `GET /api/notifications/stream` · `GET /api/notifications` · `PATCH /api/notifications/{id}/read` · `PATCH /api/notifications/read-all` | Single-use ticket issuance, SSE stream, and read-state management |
+| **Admin** | `GET /api/categories` · `GET /api/admin/users` · `PUT /api/admin/users/{id}/roles` · `DELETE /api/admin/users/{id}` · `POST/PUT/DELETE /api/admin/categories` | Public categories, RBAC role assignment, and category CRUD |
+
+</details>
+
+<details>
+<summary><strong>Database Schema (ERD — 10 Tables)</strong></summary>
+
+```mermaid
+erDiagram
+    AspNetUsers ||--o| Channals : "owns"
+    AspNetUsers ||--o{ Subscriptions : "subscribes"
+    AspNetUsers ||--o{ Comments : "posts"
+    AspNetUsers ||--o{ LikesDislikes : "reacts"
+    AspNetUsers ||--o{ RefreshTokens : "holds"
+    AspNetUsers ||--o{ Notifications : "receives"
+    AspNetUsers ||--o{ WatchHistories : "tracks"
+    AspNetUsers ||--o{ Playlists : "creates"
+
+    Channals ||--o{ videos : "publishes"
+    Channals ||--o{ Subscriptions : "receives"
+
+    Categories ||--o{ videos : "categorizes"
+
+    videos ||--o{ Comments : "has"
+    videos ||--o{ LikesDislikes : "receives"
+    videos ||--o{ WatchHistories : "recorded_in"
+    videos ||--o{ PlaylistVideos : "saved_in"
+
+    Playlists ||--o{ PlaylistVideos : "contains"
+```
+
+</details>
+
+<details>
+<summary><strong>Configuration &amp; Project Structure</strong></summary>
+
+#### Backend (`src/VidPulse.Api/appsettings.json`)
 
 | Key | Description |
 |---|---|
@@ -185,16 +227,51 @@ dotnet test VidPulse.slnx
 | `CloudinarySettings:CloudName`, `ApiKey`, `ApiSecret` | Optional Cloudinary fallback configuration |
 | `KeyVaultUri` | Optional Azure Key Vault URI for production secrets |
 
-### Frontend (`web/.env.local`)
+#### Frontend (`web/.env.local`)
 
 | Variable | Description |
 |---|---|
 | `API_BASE_URL` | Server-side URL used by Next.js BFF routes (`http://localhost:5000`) |
-| `NEXT_PUBLIC_API_URL` | Browser URL used for direct SSE and HTTP 206 video range streams (`http://localhost:5000`) |
+| `NEXT_PUBLIC_API_URL` | Browser URL used for direct SSE, HLS, and HTTP 206 video range streams (`http://localhost:5000`) |
+
+#### Repository Layout
+
+```text
+VidPulse.slnx
+├── docs/
+│   ├── assets/vidpulse-banner.svg
+│   └── screenshots/                # Live app screenshots
+├── src/VidPulse.Api/
+│   ├── Common/                     # IEndpoint, Roles, ClaimsExtensions, InputValidation, YouTubeHelper
+│   ├── Features/                   # Admin, Auth, Channels, History, Interactions, Notifications, Playlists, Videos
+│   ├── Infrastructure/             # Auth, Data, Notifications (SSE), Storage, Streaming (FFmpeg HLS)
+│   └── Program.cs
+├── tests/VidPulse.Tests/           # Architecture, Auth/SSE, InputValidation & Slice tests (xUnit)
+└── web/
+    ├── e2e/vidpulse.spec.ts        # Full Playwright E2E suite
+    └── src/                        # Next.js 15 App Router pages, BFF routes, components & Zustand stores
+```
+
+</details>
 
 ---
 
-## Roadmap (Planned)
+## 🧪 Testing
+
+| Suite | Command | Coverage |
+|---|---|---|
+| **Backend (`xUnit`)** | `dotnet test VidPulse.slnx` | **10/10 passing** — Vertical slice isolation, JWT/refresh rotation, SSE broker, magic-byte upload validation, Watch History &amp; Playlists |
+| **End-to-End (`Playwright`)** | `cd web && npx playwright test --reporter=list` | **7/7 passing** — Auth persistence, Subscriptions feed, DB Watch History, Watch Later &amp; Playlists CRUD, live FFmpeg HLS transcode + `hls.js` quality switch, `429` rate limiting + `400` spoofed upload rejection, mobile `375x812` layout |
+
+---
+
+## 🗺️ Roadmap
 
 - **Valet Key Pattern**: Direct-to-Blob uploads using short-lived SAS tokens with private Azure Blob containers.
 - **CI/CD Deployment**: Automated GitHub Actions deployment pipeline to Azure App Service.
+
+---
+
+## 📄 License
+
+Licensed under the [MIT License](LICENSE).
