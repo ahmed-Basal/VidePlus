@@ -45,8 +45,8 @@ public sealed class NotificationEndpoints : IEndpoint
 
         http.Response.Headers.ContentType = "text/event-stream";
         http.Response.Headers.CacheControl = "no-cache";
-        http.Response.Headers.Connection = "keep-alive";
         http.Response.Headers["X-Accel-Buffering"] = "no";
+        http.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpResponseBodyFeature>()?.DisableBuffering();
 
         await http.Response.WriteAsync("event: connected\ndata: {\"status\":\"connected\"}\n\n", ct);
         await http.Response.Body.FlushAsync(ct);
@@ -55,10 +55,11 @@ public sealed class NotificationEndpoints : IEndpoint
         try
         {
             using var keepAliveTimer = new PeriodicTimer(TimeSpan.FromSeconds(20));
+            var readTask = reader.WaitToReadAsync(ct).AsTask();
+            var tickTask = keepAliveTimer.WaitForNextTickAsync(ct).AsTask();
+
             while (!ct.IsCancellationRequested)
             {
-                var readTask = reader.WaitToReadAsync(ct).AsTask();
-                var tickTask = keepAliveTimer.WaitForNextTickAsync(ct).AsTask();
                 var completed = await Task.WhenAny(readTask, tickTask);
 
                 if (completed == readTask)
@@ -70,11 +71,14 @@ public sealed class NotificationEndpoints : IEndpoint
                         await http.Response.WriteAsync($"event: notification\ndata: {json}\n\n", ct);
                         await http.Response.Body.FlushAsync(ct);
                     }
+                    readTask = reader.WaitToReadAsync(ct).AsTask();
                 }
                 else
                 {
+                    if (!await tickTask) break;
                     await http.Response.WriteAsync(": keepalive\n\n", ct);
                     await http.Response.Body.FlushAsync(ct);
+                    tickTask = keepAliveTimer.WaitForNextTickAsync(ct).AsTask();
                 }
             }
         }

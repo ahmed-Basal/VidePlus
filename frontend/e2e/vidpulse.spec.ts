@@ -173,7 +173,7 @@ test.describe("VidPulse End-to-End Verification", () => {
     await expect(videoUrlInput).toHaveValue(/(^\/uploads\/videos\/|\.blob\.core\.windows\.net\/)/, { timeout: 30_000 });
 
     await page.getByRole("button", { name: "Publish Video" }).click();
-    await page.waitForURL(/\/watch(\?id=|\/)\d+/, { timeout: 25_000 });
+    await page.waitForURL(/\/watch\/?(\?id=|\/)\d+/, { timeout: 25_000 });
 
     const match = page.url().match(/(?:\?id=|\/watch\/)(\d+)/);
     expect(match).not.toBeNull();

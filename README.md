@@ -2,39 +2,143 @@
 
 <img src="docs/assets/vidpulse-banner.svg" alt="VidPulse — Full-Stack Video Streaming Platform" width="100%" />
 
-<br />
-
-[![Live Demo](https://img.shields.io/badge/Live_Demo-Azure_Free-0078D4?style=for-the-badge&logo=microsoftazure&logoColor=white)](https://vidpulse-web-ahmed.azurewebsites.net)
-[![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
-[![Next.js 15](https://img.shields.io/badge/Next.js-15-000000?style=for-the-badge&logo=nextdotjs&logoColor=white)](https://nextjs.org/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![SQL Server](https://img.shields.io/badge/SQL_Server-EF_Core_10-CC292B?style=for-the-badge&logo=microsoftsqlserver&logoColor=white)](https://learn.microsoft.com/ef/core/)
-[![Brevo Email](https://img.shields.io/badge/Brevo-REST_API_v3-0B996E?style=for-the-badge)](https://www.brevo.com/)
-[![HLS Adaptive](https://img.shields.io/badge/HLS-FFmpeg_%2B_hls.js-10B981?style=for-the-badge&logo=ffmpeg&logoColor=white)](https://ffmpeg.org/)
-[![Playwright E2E](https://img.shields.io/badge/Playwright_E2E-7%2F7_Passing-2EAD33?style=for-the-badge&logo=playwright&logoColor=white)](https://playwright.dev/)
-[![xUnit](https://img.shields.io/badge/xUnit-13%2F13_Passing-512BD4?style=for-the-badge)](backend/tests/VidPulse.Tests)
-[![License: MIT](https://img.shields.io/badge/License-MIT-F59E0B?style=for-the-badge)](LICENSE)
+<h1>VidPulse (VidePlus)</h1>
 
 <p>
-  <strong>A full-stack YouTube-inspired video streaming platform</strong> built with <strong>.NET 10 Minimal API Vertical Slices</strong> and <strong>Next.js 15</strong> — deployed 100% on <strong>Azure Free Tier</strong> with Azure SQL Serverless, Azure Blob Storage, Key Vault, Brevo transactional emails, adaptive HLS / HTTP 206 streaming, and real-time SSE notifications.
+  <strong>A production-grade, full-stack video streaming &amp; creator studio platform built with .NET 10 Vertical Slices and Next.js 15 — live 100% on Microsoft Azure at $0/month.</strong>
 </p>
 
 <p>
-  <a href="https://vidpulse-web-ahmed.azurewebsites.net"><strong>Live Demo (Azure)</strong></a> •
-  <a href="https://vidpulse-ahmed.azurewebsites.net/health"><strong>API Health</strong></a> •
-  <a href="#-screenshots">Screenshots</a> •
-  <a href="#-project-structure">Project Structure</a> •
-  <a href="#-key-engineering-highlights">Features</a> •
-  <a href="#-architecture">Architecture</a> •
-  <a href="#-quick-start">Quick Start</a> •
-  <a href="#-testing">Testing</a>
+  <a href="https://vidpulse-web-ahmed.azurewebsites.net"><img src="https://img.shields.io/badge/Live_Demo-Azure_($0%2Fmo)-0078D4?style=for-the-badge&logo=microsoftazure&logoColor=white" alt="Live Demo on Azure ($0/mo)" /></a>
+  <a href="https://dotnet.microsoft.com/"><img src="https://img.shields.io/badge/.NET-10.0-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt=".NET 10" /></a>
+  <a href="https://nextjs.org/"><img src="https://img.shields.io/badge/Next.js-15.5-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js 15" /></a>
+  <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-19.1-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React 19" /></a>
+  <a href="https://learn.microsoft.com/ef/core/"><img src="https://img.shields.io/badge/Azure_SQL-EF_Core_10-CC292B?style=for-the-badge&logo=microsoftsqlserver&logoColor=white" alt="Azure SQL EF Core 10" /></a>
+  <a href="https://www.brevo.com/"><img src="https://img.shields.io/badge/Brevo-REST_API_v3-0B996E?style=for-the-badge" alt="Brevo REST API v3" /></a>
+  <a href="https://ffmpeg.org/"><img src="https://img.shields.io/badge/Streaming-HLS_%2B_HTTP_206-10B981?style=for-the-badge&logo=ffmpeg&logoColor=white" alt="HLS and HTTP 206" /></a>
+  <img src="https://img.shields.io/badge/xUnit-13%2F13_Passing-2EAD33?style=for-the-badge&logo=xunit&logoColor=white" alt="13 xUnit Tests Passing" />
+  <img src="https://img.shields.io/badge/Playwright_E2E-7%2F7_Passing-2EAD33?style=for-the-badge&logo=playwright&logoColor=white" alt="Playwright E2E 7 Tests" />
+  <a href="https://github.com/ahmed-Basal/VidePlus/commits"><img src="https://img.shields.io/github/last-commit/ahmed-Basal/VidePlus?style=for-the-badge" alt="Last commit" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-F59E0B?style=for-the-badge" alt="MIT License" /></a>
+</p>
+
+<p>
+  <a href="#live-demo-azure-free-tier">Live Demo</a> •
+  <a href="#engineering-challenges--how-they-were-solved">Engineering Challenges</a> •
+  <a href="#azure-cloud-deployment-0mo-free-architecture">Azure Deploy ($0/mo)</a> •
+  <a href="#product-capabilities-at-a-glance">Capabilities</a> •
+  <a href="#visual-tour">Visual Tour</a> •
+  <a href="#architecture">Architecture</a> •
+  <a href="#quick-start">Local Quick Start</a> •
+  <a href="#testing--verification">Testing</a>
 </p>
 
 </div>
 
 ---
 
-## 📸 Screenshots
+## Live Demo (Azure Free Tier)
+
+VidPulse is deployed end-to-end on **Microsoft Azure** using a **$0/month** free-tier topology (`F1 Free` Linux App Services + `Azure SQL Serverless Free Offer` + `Azure Blob Storage` + `Azure Key Vault` + `Application Insights` + `Brevo REST API v3`):
+
+| Service | Live URL / Resource | Runtime & Tier |
+| :--- | :--- | :--- |
+| **Web App (Next.js 15 Static Export)** | https://vidpulse-web-ahmed.azurewebsites.net | Azure App Service Linux (`NODE\|22-lts`, **F1 Free**, Spain Central, zero-dependency static server) |
+| **Backend API (.NET 10 Vertical Slices)** | https://vidpulse-ahmed.azurewebsites.net/health | Azure App Service Linux (`DOTNETCORE\|10.0`, **F1 Free**, Italy North, System Managed Identity) |
+| **Database** | `vidpulse-sql-in26` / `vidpulsedb` | Azure SQL Serverless **Free Offer** (`GP_S_Gen5`, AutoPause + automatic schema bootstrap) |
+| **Media Storage** | `stvidpulseas26` (`vidpulse-videos`, `vidpulse-thumbnails`) | Azure Blob Storage (`Standard_LRS`, Germany West Central, SHA-256 deduplication) |
+| **Secrets & Telemetry** | `kv-vidpulse-as26` · `appi-vidpulse` | Azure Key Vault (RBAC Managed Identity) + Application Insights / OpenTelemetry |
+| **Transactional Email** | Brevo REST API v3 (`/v3/smtp/email`) | Welcome + Soft Verification, Password Reset, and background comment/upload alerts |
+
+> **Cold-Start Note:** Because this live demo runs strictly at **$0/month** (`alwaysOn: false` on `F1 Free` + SQL Serverless `AutoPause`), the very first request after an idle period may take **15–35 seconds** while the App Service and Azure SQL resume. Subsequent requests respond immediately.
+
+### Demo Accounts (Quick-Fill Available on `/login`)
+
+| Role | Email | Password | Capabilities |
+| :--- | :--- | :--- | :--- |
+| **Admin** | `adminexample@gmail.com` | `password123` | Full RBAC console, user roles, categories, Brevo test email, Creator Studio |
+| **Creator (`User`)** | `johan@gmail.com` | `johan123` | Upload videos to Azure Blob, Studio analytics, comments, playlists, watch history, SSE |
+| **Moderator** | `mary@gmail.com` | `Mary@123` | Comment moderation + Creator Studio |
+
+---
+
+## Engineering Challenges & How They Were Solved
+
+Building and deploying a video streaming platform across local development and a strict **$0/month Azure Student subscription** surfaced seven real-world engineering challenges:
+
+| Engineering Challenge | Root Cause / Risk | Solution Implemented |
+| :--- | :--- | :--- |
+| **1. Zero-Cost Azure Free Topology & Region Policy** | Azure for Students enforces `sys.regionrestriction` (blocking Azure Static Web Apps regions) while `F1 Free` caps memory at 1 GB RAM and 60 CPU min/day. | Split Backend (`italynorth`) and Frontend (`spaincentral`) onto separate **F1 Free** plans ($0/mo each) so each gets dedicated RAM/CPU. Exported Next.js 15 as a static bundle (`output: "export"`) served by a **~20 MB zero-dependency Node 22 HTTP server** (`frontend/server.mjs`) with gzip, immutable asset caching, and `/watch/:id` SPA rewrites. |
+| **2. Cross-Origin Auth Without Breaking Strict Browsers** | Hosting UI (`vidpulse-web-ahmed`) and API (`vidpulse-ahmed`) on separate Azure domains triggers third-party cookie restrictions in Safari/Incognito, while pure `localStorage` tokens are vulnerable. | **Hybrid Secure Auth**: `.NET 10` issues `HttpOnly; Secure; SameSite=None` cookies (`vidpulse_access`, `vidpulse_refresh`) **and** accepts `Authorization: Bearer` tokens via `JwtBearerEvents.OnMessageReceived`. The client stores the short-lived access token in memory with single-flight `401` refresh rotation and automatic session recovery. |
+| **3. Zero-JWT Real-Time SSE & `PeriodicTimer` Safety** | Browser `EventSource` cannot send custom `Authorization` headers (risking JWT leaks in query strings), Azure's reverse proxy drops idle streams, and naive `PeriodicTimer` loops throw `InvalidOperationException` on concurrent awaits. | Implemented **30-second single-use opaque tickets** (`POST /api/notifications/ticket` -> `GET /api/notifications/stream?ticket=...`), disabled proxy buffering (`IHttpResponseBodyFeature.DisableBuffering()` + `X-Accel-Buffering: no`), added 20-second `: keepalive` heartbeats, and structured the `Task.WhenAny(readTask, tickTask)` loop to reuse pending tasks cleanly. |
+| **4. Adaptive HLS vs. Azure F1 CPU Limits** | Running `libx264` FFmpeg transcoding on Azure `F1 Free` (no system `ffmpeg`, 60 CPU min/day quota) fails or exhausts compute budget immediately. | `HlsTranscodingService` probes `ffmpeg` once on startup via `Lazy<bool>`. When `ffmpeg` is available (local/container/B1+), it transcodes 360p/720p `master.m3u8` + `.ts` segments played with `hls.js`. On Azure `F1 Free`, it cleanly marks `HlsStatus = "Direct"` and streams straight from **Azure Blob Storage** with **HTTP 206 Byte-Range** seeking. |
+| **5. Reliable Transactional Emails on Azure (Brevo)** | Outbound SMTP ports (25/587) are frequently throttled or blocked on cloud PaaS plans, and synchronous email calls slow down comment/upload fan-out. | Integrated **Brevo REST API v3** over HTTPS (`443`) using `IHttpClientFactory`, reading `Brevo--ApiKey` from **Azure Key Vault**. Auth flows (Welcome + Soft Email Verification, Forgot/Reset Password) return structured delivery status, while comment & subscriber upload alerts dispatch asynchronously via a bounded `Channel<QueuedNotificationEmail>` background worker (`BackgroundEmailService`). |
+| **6. Upload Hardening & Storage Deduplication** | Accepting raw `IFormFile` uploads by extension alone allows executable spoofing (e.g., `.exe` renamed to `.mp4`) and wastes cloud storage on duplicate files. | Enforced **magic-byte signature inspection** (`ftyp`, EBML, PNG/JPEG/WebP headers), 100 MB request limits, **SHA-256 content-hash deduplication** in Azure Blob Storage (`stvidpulseas26`), and partitioned sliding/fixed-window **Rate Limiting** (`429 Too Many Requests` + `Retry-After`) on auth, uploads, and mutations. |
+| **7. Atomic Concurrency & Pre-Existing Azure SQL Evolution** | Read-modify-write view increments race under load, and evolving schemas on pre-existing Azure SQL tables breaks naive `EnsureCreated()`. | Used EF Core `ExecuteUpdateAsync` for atomic `Views = Views + 1` updates and idempotent `OBJECT_ID` / `COL_LENGTH` startup schema checks (`DatabaseInitializer.EnsureSchemaAsync`) that safely add new tables/columns without data loss. |
+
+---
+
+## Azure Cloud Deployment ($0/mo Free Architecture)
+
+```mermaid
+flowchart LR
+    User["Browser / Mobile Client"]
+
+    subgraph Azure["Microsoft Azure — Resource Group: vidpulse-rg ($0/mo)"]
+        Web["vidpulse-web-ahmed<br/>App Service Linux F1 (Spain Central)<br/>Next.js 15 Static Export + server.mjs"]
+        Api["vidpulse-ahmed<br/>App Service Linux F1 (Italy North)<br/>.NET 10 Vertical Slice Minimal API"]
+        Sql[("vidpulse-sql-in26 / vidpulsedb<br/>Azure SQL Serverless Free Offer")]
+        Blob[("stvidpulseas26<br/>Azure Blob Storage (Videos & Thumbnails)")]
+        Kv["kv-vidpulse-as26<br/>Azure Key Vault (RBAC Managed Identity)"]
+        Appi["appi-vidpulse<br/>Application Insights (OpenTelemetry)"]
+    end
+
+    Brevo["Brevo REST API v3<br/>Transactional & Alert Emails"]
+
+    User -->|"HTTPS Static UI"| Web
+    User -->|"HTTPS JSON, Uploads & Hybrid Auth"| Api
+    User -->|"Live SSE (?ticket=) & HTTP 206 Stream"| Api
+    Api -->|"EF Core 10 (Retry Policy)"| Sql
+    Api -->|"Managed Identity / SHA-256 Dedup"| Blob
+    Api -->|"DefaultAzureCredential"| Kv
+    Api -->|"OpenTelemetry Traces"| Appi
+    Api -->|"HTTPS POST /v3/smtp/email"| Brevo
+```
+
+### Automated CI/CD (GitHub Actions)
+
+Every push to `master` runs [`.github/workflows/deploy-azure.yml`](.github/workflows/deploy-azure.yml) with two parallel jobs:
+1. **`deploy-backend`**: Restores .NET 10, runs all **13 xUnit tests**, publishes `VidPulse.Api`, and deploys to `vidpulse-ahmed`.
+2. **`deploy-frontend`**: Installs Node 22 dependencies, exports the static Next.js 15 build (`NEXT_PUBLIC_API_URL=https://vidpulse-ahmed.azurewebsites.net`), bundles `server.mjs` + `out/`, and deploys to `vidpulse-web-ahmed`.
+
+### Configuring Brevo Secrets in Azure Key Vault
+
+To activate live Brevo email delivery on your deployment (outside Dry-Run mode):
+
+```powershell
+az keyvault secret set --vault-name kv-vidpulse-as26 --name "Brevo--ApiKey" --value "<YOUR_BREVO_V3_API_KEY>"
+az webapp config appsettings set --name vidpulse-ahmed --resource-group vidpulse-rg --settings Brevo__SenderEmail="<YOUR_VERIFIED_SENDER_EMAIL>" Brevo__SenderName="VidPulse"
+az webapp restart --name vidpulse-ahmed --resource-group vidpulse-rg
+```
+
+Then verify live delivery with an Admin token via `POST /api/admin/email/test` (`{"toEmail":"you@example.com"}`) or inspect `GET /health` (`"emailConfigured": true`).
+
+---
+
+## Product Capabilities at a Glance
+
+| Capability | Implementation |
+| :--- | :--- |
+| **Feature-First Vertical Slices** | Zero MVC controllers or MediatR overhead — 8 self-contained slices auto-discovered via `IEndpoint` over a single `AppDbContext`. |
+| **Adaptive HLS & HTTP 206 Streaming** | FFmpeg `360p`/`720p` adaptive HLS (`hls.js`) when FFmpeg is present; seamless HTTP 206 byte-range seeking directly from Azure Blob Storage on Azure Free F1. |
+| **Real-Time SSE Notifications** | `SseNotificationBroker` (`System.Threading.Channels`) + SQL persistence + 30s single-use tickets + 20s keepalives push live upload, comment, like, and subscription alerts. |
+| **Brevo Email Workflows** | Branded dark-themed HTML templates for Welcome + Soft Email Verification (with resend banner), Forgot/Reset Password, new comment alerts, and subscriber upload alerts. |
+| **Subscriptions, History & Playlists** | Dedicated `/subscriptions` feed, DB-persisted `/history` with playback resume & progress bars, and `/playlists` with auto-created **Watch Later**. |
+| **Creator Studio & Admin RBAC** | Upload with live XHR progress bar, channel analytics (SQL aggregations), video editing/deletion, and Admin RBAC console for user roles & categories. |
+
+---
+
+## Visual Tour
 
 <table>
   <tr>
@@ -83,140 +187,65 @@
 
 ---
 
-## ✨ Key Engineering Highlights
+## Role-Based Access Matrix
 
-| Capability | Implementation |
-|---|---|
-| **Feature-First Vertical Slices** | Zero MVC controllers or MediatR overhead — 8 self-contained slices auto-discovered via `IEndpoint` over a single `AppDbContext`. |
-| **Adaptive Bitrate HLS (`360p` / `720p`)** | Background `Channel<int>` worker transcodes uploaded videos with **FFmpeg** into `master.m3u8` + `.ts` segments, played via **`hls.js`** with `Auto` / `360p` / `720p` quality switching. |
-| **HTTP 206 Byte-Range Streaming** | Smooth seeking and scrubbing for direct MP4/WebM streams without buffering the entire file. |
-| **Real-Time SSE Notifications** | `SseNotificationBroker` (`System.Threading.Channels`) + SQL persistence + 30-second single-use tickets push live upload, comment, like, and subscription alerts. |
-| **Secure BFF Authentication** | HMAC-SHA512 JWTs + rotating SHA-256-hashed refresh tokens stored in `HttpOnly` cookies via Next.js Route Handlers with single-flight `401` refresh. |
-| **Subscriptions, History &amp; Playlists** | Dedicated `/subscriptions` feed, DB-persisted `/history` with resume playback &amp; progress bars, and `/playlists` with auto-created **Watch Later**. |
-| **Rate Limiting &amp; Upload Hardening** | Sliding/fixed-window rate limiters (`429` + `Retry-After`) on auth, uploads, and mutations + extension &amp; **magic-byte** signature validation. |
-| **Creator Studio &amp; Admin Console** | Upload with live progress bar (Azure Blob SHA-256 dedup / Cloudinary / local fallback), SQL analytics, and RBAC user/category management. |
-
----
-
-## 🏛️ Architecture
-
-```mermaid
-flowchart LR
-    Browser["Browser (Next.js 15 / React 19)<br/>Zustand · TanStack Query · hls.js · RHF + Zod"]
-    BFF["Next.js BFF Routes<br/>/api/auth/* · /api/proxy/*<br/>(HttpOnly Cookies + Single-Flight Refresh)"]
-    API[".NET 10 Minimal API<br/>8 Vertical Feature Slices<br/>(Auth · Videos · Interactions · Channels · History · Playlists · Notifications · Admin)"]
-    DB[("SQL Server<br/>AppDbContext")]
-    HLS["HlsTranscodingService<br/>FFmpeg 360p / 720p Worker"]
-    SSE["SseNotificationBroker<br/>Channel&lt;NotificationDto&gt;"]
-    Storage["MediaStorageService<br/>Azure Blob / Cloudinary / Local"]
-
-    Browser -->|"JSON & Uploads"| BFF
-    BFF -->|"Bearer JWT"| API
-    Browser -->|"Direct SSE (?ticket=) & HLS / HTTP 206 Stream"| API
-    API --> DB
-    API --> HLS
-    API --> SSE
-    API --> Storage
-```
+| Action / Route | Guest | User / Creator | Moderator | Admin |
+| :--- | :---: | :---: | :---: | :---: |
+| Browse Home Feed, Search, Watch &amp; Stream Videos | ✅ | ✅ | ✅ | ✅ |
+| Register, Soft Email Verification &amp; Password Reset | ✅ | ✅ | ✅ | ✅ |
+| Like, Comment, Subscribe, History &amp; Playlists | ❌ | ✅ | ✅ | ✅ |
+| Real-Time SSE Notifications &amp; Brevo Alert Emails | ❌ | ✅ | ✅ | ✅ |
+| Creator Studio (Upload to Azure Blob, Edit/Delete Own Videos, Analytics) | ❌ | ✅ | ✅ | ✅ |
+| Delete Any User's Comment | ❌ | Own / Own Video | ✅ | ✅ |
+| Admin Console (`/admin`, User Roles, Categories, Test Email) | ❌ | ❌ | ❌ | ✅ |
 
 ---
 
-## 📁 Project Structure
+## Architecture
 
-The repository is cleanly split into dedicated **`backend/`** and **`frontend/`** directories:
+### Project Structure
 
 ```text
 VidePlus/
+├── .github/workflows/
+│   └── deploy-azure.yml              # Parallel CI/CD: xUnit + Backend API + Next.js 15 Frontend to Azure
 ├── backend/                          # .NET 10 Minimal API (Pure Vertical Slices)
 │   ├── VidPulse.slnx                 # Solution file
 │   ├── src/VidPulse.Api/
 │   │   ├── Common/                   # IEndpoint, Roles, Claims, InputValidation, YouTubeHelper
 │   │   ├── Features/                 # 8 Vertical Slices (Admin, Auth, Channels, History, Interactions, Notifications, Playlists, Videos)
-│   │   ├── Infrastructure/           # Auth (JWT), Data (EF Core), Notifications (SSE), Storage, Streaming (FFmpeg HLS)
+│   │   ├── Infrastructure/           # Auth (JWT), Data (EF Core), Email (Brevo v3 + Queue), Notifications (SSE), Storage (Azure Blob), Streaming (FFmpeg HLS)
 │   │   └── Program.cs
-│   └── tests/VidPulse.Tests/         # xUnit Tests (10/10 passing)
-├── frontend/                         # Next.js 15 App Router (React 19 + TypeScript + Tailwind + hls.js)
-│   ├── e2e/vidpulse.spec.ts          # Playwright E2E Suite (7/7 passing)
+│   └── tests/VidPulse.Tests/         # xUnit Tests (13/13 passing)
+├── frontend/                         # Next.js 15 (React 19 + TypeScript + Tailwind + hls.js)
+│   ├── e2e/vidpulse.spec.ts          # Playwright E2E Suite (7/7 passing — local & live Azure)
+│   ├── public/staticwebapp.config.json
+│   ├── server.mjs                    # Zero-dependency Node 22 static server for Azure App Service Free
 │   ├── src/
-│   │   ├── app/                      # Pages (/, /watch/[id], /subscriptions, /history, /playlists, /studio, /admin) + BFF /api/*
-│   │   ├── components/               # Navbar, VideoCard, WatchClient (hls.js), VideoForm, Providers (SSE)
-│   │   ├── lib/                      # api.ts, bff.ts, types.ts
+│   │   ├── app/                      # Static pages (/, /watch, /subscriptions, /history, /playlists, /studio, /admin, /login, /register, /forgot-password, /reset-password, /verify-email)
+│   │   ├── components/               # Navbar, EmailVerificationBanner, VideoCard, WatchClient (hls.js), VideoForm, Providers (SSE)
+│   │   ├── lib/                      # api.ts (Hybrid Auth + Single-Flight Refresh), types.ts
 │   │   └── stores/                   # Zustand stores (auth, notifications, ui)
 │   ├── .env.example
 │   └── package.json
 ├── docs/                             # Brand SVG banner & live app screenshots
-├── dev.ps1                           # One-command launcher (starts Backend :5000 + Frontend :3000)
+├── dev.ps1                           # One-command local launcher (Backend :5000 + Frontend :3000)
 └── LICENSE                           # MIT License
 ```
-
----
-
-## 🚀 Quick Start
-
-### Option A — One Command (Windows PowerShell)
-
-```powershell
-.\dev.ps1
-```
-
-This launches **Backend API** on `http://localhost:5000` and **Frontend** on `http://localhost:3000` automatically.
-
-### Option B — Manual Setup
-
-#### Prerequisites
-
-- **.NET 10 SDK** (or newer with `DOTNET_ROLL_FORWARD=Major`)
-- **Node.js 20+** and **npm**
-- **SQL Server** (local instance or Azure SQL)
-- **FFmpeg** on `PATH` (for adaptive HLS transcoding of uploaded videos)
-
-#### 1. Start the Backend API
-
-```powershell
-# Optional if running on a newer .NET SDK (e.g. .NET 11 RC)
-$env:DOTNET_ROLL_FORWARD = "Major"
-
-dotnet run --project backend/src/VidPulse.Api/VidPulse.Api.csproj
-```
-
-API listens on `http://localhost:5000` and automatically initializes the database schema and seed data on startup.
-
-#### 2. Start the Next.js Frontend
-
-```powershell
-cd frontend
-cp .env.example .env.local
-npm install
-npm run dev
-```
-
-Frontend runs on `http://localhost:3000`.
-
-### Seeded Demo Accounts
-
-| Role | Email | Password |
-|---|---|---|
-| **Admin** | `adminexample@gmail.com` | `password123` |
-| **Creator (`User`)** | `johan@gmail.com` | `johan123` |
-| **Moderator** | `mary@gmail.com` | `Mary@123` |
-
----
-
-## 📚 API &amp; Database Reference
 
 <details>
 <summary><strong>Complete Vertical Slice API Endpoints (8 Slices)</strong></summary>
 
 | Slice | Method &amp; Route | Description |
-|---|---|---|
-| **Auth** | `POST /api/auth/register` · `POST /api/auth/login` · `POST /api/auth/refresh` · `POST /api/auth/logout` · `GET /api/auth/me` | JWT + rotating refresh token lifecycle (`auth` rate limit) |
-| **Videos &amp; HLS** | `GET /api/videos` · `GET /api/videos/subscriptions` · `GET /api/videos/{id}` · `GET /api/videos/{id}/stream` · `GET /api/videos/{id}/hls-status` · `GET /api/videos/{id}/hls/{fileName}` · `POST/PUT/DELETE /api/videos` · `POST /api/videos/upload` | Feed, subscriptions feed, watch details, HTTP 206 range stream, HLS manifests/segments, CRUD, magic-byte validated media upload |
-| **Interactions** | `POST /api/videos/{id}/like` · `POST /api/videos/{id}/comments` · `DELETE /api/comments/{id}` | Likes/dislikes and comments |
+| :--- | :--- | :--- |
+| **Auth &amp; Email** | `POST /api/auth/register` · `POST /api/auth/login` · `POST /api/auth/refresh` · `POST /api/auth/logout` · `GET /api/auth/me` · `POST /api/auth/verify-email` · `POST /api/auth/resend-verification` · `POST /api/auth/forgot-password` · `POST /api/auth/reset-password` | Hybrid Cookie + JWT lifecycle, rotating refresh tokens, Brevo verification &amp; password reset (`auth` rate limit) |
+| **Videos &amp; Streaming** | `GET /api/videos` · `GET /api/videos/subscriptions` · `GET /api/videos/{id}` · `GET /api/videos/{id}/stream` · `GET /api/videos/{id}/hls-status` · `GET /api/videos/{id}/hls/{fileName}` · `POST/PUT/DELETE /api/videos` · `POST /api/videos/upload` | Feed, subscriptions feed, watch details, HTTP 206 byte-range stream, HLS manifests/segments, CRUD, magic-byte validated Azure Blob upload |
+| **Interactions** | `POST /api/videos/{id}/like` · `POST /api/videos/{id}/comments` · `DELETE /api/comments/{id}` | Likes/dislikes and comments (triggers SSE + Brevo comment alert email) |
 | **Channels** | `GET /api/channels/me` · `PUT /api/channels/me` · `GET /api/channels/me/videos` · `GET /api/channels/me/analytics` · `POST /api/channels/{id}/subscribe` | Creator Studio profile, video management, SQL analytics, subscriptions |
 | **History** | `GET /api/history` · `POST /api/history/{videoId}` · `DELETE /api/history/{videoId}` · `DELETE /api/history` | DB-persisted watch history &amp; playback resume progress |
 | **Playlists** | `GET /api/playlists` · `GET /api/playlists/{id}` · `POST /api/playlists` · `DELETE /api/playlists/{id}` · `POST/DELETE /api/playlists/{id}/videos` · `POST /api/playlists/watch-later/{videoId}` | Watch Later &amp; custom playlist management |
-| **Notifications** | `POST /api/notifications/ticket` · `GET /api/notifications/stream` · `GET /api/notifications` · `PATCH /api/notifications/{id}/read` · `PATCH /api/notifications/read-all` | Single-use ticket issuance, SSE stream, and read-state management |
-| **Admin** | `GET /api/categories` · `GET /api/admin/users` · `PUT /api/admin/users/{id}/roles` · `DELETE /api/admin/users/{id}` · `POST/PUT/DELETE /api/admin/categories` | Public categories, RBAC role assignment, and category CRUD |
+| **Notifications (SSE)** | `POST /api/notifications/ticket` · `GET /api/notifications/stream` · `GET /api/notifications` · `PATCH /api/notifications/{id}/read` · `PATCH /api/notifications/read-all` | Single-use ticket issuance, live SSE stream, and read-state management |
+| **Admin** | `GET /api/categories` · `GET /api/admin/users` · `PUT /api/admin/users/{id}/roles` · `DELETE /api/admin/users/{id}` · `POST/PUT/DELETE /api/admin/categories` · `POST /api/admin/email/test` | Public categories, RBAC role assignment, category CRUD, and live Brevo test email |
 
 </details>
 
@@ -252,44 +281,75 @@ erDiagram
 <details>
 <summary><strong>Configuration &amp; Environment Variables</strong></summary>
 
-#### Backend (`backend/src/VidPulse.Api/appsettings.json`)
+#### Backend (`backend/src/VidPulse.Api/appsettings.json` / Azure Key Vault)
 
 | Key | Description |
-|---|---|
-| `ConnectionStrings:DefaultConnection` | SQL Server connection string |
-| `Jwt:Secret`, `Jwt:Issuer`, `Jwt:Audience`, `Jwt:AccessTokenMinutes`, `Jwt:RefreshTokenDays` | JWT signing and token lifetime settings |
-| `Cors:AllowedOrigins` | Allowed frontend origins (e.g. `http://localhost:3000`) |
-| `AzureBlobSettings:ServiceUri`, `ConnectionString`, `ThumbnailsContainer`, `VideosContainer` | Optional Azure Blob Storage configuration |
-| `CloudinarySettings:CloudName`, `ApiKey`, `ApiSecret` | Optional Cloudinary fallback configuration |
-| `KeyVaultUri` | Optional Azure Key Vault URI for production secrets |
+| :--- | :--- |
+| `ConnectionStrings:DefaultConnection` | SQL Server / Azure SQL connection string |
+| `KeyVaultUri` | Azure Key Vault URI (loads `ConnectionStrings--DefaultConnection`, `Jwt--Secret`, `AzureBlobSettings--ConnectionString`, `Brevo--ApiKey`) |
+| `Jwt:Secret`, `Issuer`, `Audience`, `AccessTokenMinutes`, `RefreshTokenDays` | HMAC-SHA512 JWT signing and rotating refresh token lifetimes |
+| `Frontend:BaseUrl` | Frontend origin used in Brevo verification/reset links and CORS |
+| `Cors:AllowedOrigins` | Allowed frontend origins with credentials enabled |
+| `Brevo:ApiKey`, `SenderEmail`, `SenderName`, `ApiBaseUrl` | Brevo REST API v3 configuration (falls back cleanly to `DryRun` logging if `ApiKey` is empty) |
+| `AzureBlobSettings:ServiceUri`, `ConnectionString`, `ThumbnailsContainer`, `VideosContainer` | Azure Blob Storage configuration (Managed Identity or connection string) |
+| `APPLICATIONINSIGHTS_CONNECTION_STRING` | Azure Monitor / OpenTelemetry distributed tracing |
 
 #### Frontend (`frontend/.env.local`)
 
 | Variable | Description |
-|---|---|
-| `API_BASE_URL` | Server-side URL used by Next.js BFF routes (`http://localhost:5000`) |
-| `NEXT_PUBLIC_API_URL` | Browser URL used for direct SSE, HLS, and HTTP 206 video range streams (`http://localhost:5000`) |
+| :--- | :--- |
+| `NEXT_PUBLIC_API_URL` | Backend API base URL (`http://localhost:5000` locally or `https://vidpulse-ahmed.azurewebsites.net` in production) |
 
 </details>
 
 ---
 
-## 🧪 Testing
+## Quick Start
+
+### Option A — One Command (Windows PowerShell)
+
+```powershell
+.\dev.ps1
+```
+
+Starts **Backend API** on `http://localhost:5000` and **Frontend** on `http://localhost:3000`.
+
+### Option B — Manual Setup
+
+#### Prerequisites
+- **.NET 10 SDK** (or newer with `DOTNET_ROLL_FORWARD=Major`)
+- **Node.js 20+** and **npm**
+- **SQL Server** (local instance or Azure SQL)
+- **FFmpeg** on `PATH` *(optional — enables local 360p/720p adaptive HLS; falls back to HTTP 206 direct streaming when absent)*
+
+#### 1. Start the Backend API
+
+```powershell
+$env:DOTNET_ROLL_FORWARD = "Major"
+dotnet run --project backend/src/VidPulse.Api/VidPulse.Api.csproj
+```
+
+#### 2. Start the Frontend
+
+```powershell
+cd frontend
+cp .env.example .env.local
+npm install
+npm run dev
+```
+
+---
+
+## Testing & Verification
 
 | Suite | Command | Coverage |
-|---|---|---|
-| **Backend (`xUnit`)** | `dotnet test backend/VidPulse.slnx` | **10/10 passing** — Vertical slice isolation, JWT/refresh rotation, SSE broker, magic-byte upload validation, Watch History &amp; Playlists |
-| **End-to-End (`Playwright`)** | `cd frontend && npx playwright test --reporter=list` | **7/7 passing** — Auth persistence, Subscriptions feed, DB Watch History, Watch Later &amp; Playlists CRUD, live FFmpeg HLS transcode + `hls.js` quality switch, `429` rate limiting + `400` spoofed upload rejection, mobile `375x812` layout |
+| :--- | :--- | :--- |
+| **Backend (`xUnit`)** | `dotnet test backend/VidPulse.slnx -c Release` | **13/13 passing** — Vertical slice architecture enforcement, HMAC-SHA512 JWTs, single-use SSE tickets &amp; live push, Brevo REST API v3 payload/messageId &amp; DryRun behavior, `NotificationDto` formatting, magic-byte upload validation, Watch History &amp; Playlists |
+| **End-to-End (`Playwright` — Local)** | `cd frontend && npx playwright test` | **7/7 passing** — Hybrid auth persistence, live SSE indicator, Subscriptions feed, DB Watch History, Watch Later &amp; Playlists CRUD, video upload + streaming, `429` rate limiting + `400` spoofed upload + Forgot Password UI, mobile `375x812` layout |
+| **End-to-End (`Playwright` — Live Azure)** | `cd frontend && $env:E2E_BASE_URL="https://vidpulse-web-ahmed.azurewebsites.net"; $env:E2E_API_URL="https://vidpulse-ahmed.azurewebsites.net"; npx playwright test` | Runs the full 7-test Playwright suite directly against the live Azure production deployment |
 
 ---
 
-## 🗺️ Roadmap
+## License
 
-- **Valet Key Pattern**: Direct-to-Blob uploads using short-lived SAS tokens with private Azure Blob containers.
-- **CI/CD Deployment**: Automated GitHub Actions deployment pipeline to Azure App Service.
-
----
-
-## 📄 License
-
-Licensed under the [MIT License](LICENSE).
+This project is licensed under the [MIT License](LICENSE).
