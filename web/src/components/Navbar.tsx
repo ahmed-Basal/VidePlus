@@ -6,10 +6,13 @@ import { useState, useRef, useEffect } from "react";
 import {
   Bell,
   Film,
+  History,
   LayoutDashboard,
+  ListVideo,
   LogOut,
   Menu,
   PlaySquare,
+  Radio,
   Search,
   ShieldCheck,
   Upload,
@@ -147,6 +150,30 @@ export function Navbar() {
               >
                 <Upload className="w-4 h-4 text-red-500" />
                 <span>Upload</span>
+              </Link>
+
+              <Link
+                href="/subscriptions"
+                className="hidden lg:inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-zinc-300 hover:bg-zinc-800 transition"
+              >
+                <Radio className="w-4 h-4 text-red-400" />
+                <span>Subscriptions</span>
+              </Link>
+
+              <Link
+                href="/history"
+                className="hidden xl:inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-zinc-300 hover:bg-zinc-800 transition"
+              >
+                <History className="w-4 h-4" />
+                <span>History</span>
+              </Link>
+
+              <Link
+                href="/playlists"
+                className="hidden xl:inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-zinc-300 hover:bg-zinc-800 transition"
+              >
+                <ListVideo className="w-4 h-4" />
+                <span>Playlists</span>
               </Link>
 
               <Link
@@ -320,6 +347,30 @@ export function Navbar() {
           </Link>
           {user ? (
             <>
+              <Link
+                href="/subscriptions"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-zinc-200 hover:bg-zinc-900"
+              >
+                <Radio className="w-4 h-4 text-red-400" />
+                Subscriptions
+              </Link>
+              <Link
+                href="/history"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-zinc-200 hover:bg-zinc-900"
+              >
+                <History className="w-4 h-4" />
+                Watch History
+              </Link>
+              <Link
+                href="/playlists"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-zinc-200 hover:bg-zinc-900"
+              >
+                <ListVideo className="w-4 h-4" />
+                Playlists &amp; Watch Later
+              </Link>
               <Link
                 href="/studio"
                 onClick={() => setMobileMenuOpen(false)}

@@ -1,10 +1,12 @@
 using System.Text;
+using System.Threading.RateLimiting;
 using Azure.Identity;
 using Azure.Monitor.OpenTelemetry.AspNetCore;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using VidPulse.Api.Common;
@@ -12,6 +14,7 @@ using VidPulse.Api.Infrastructure.Auth;
 using VidPulse.Api.Infrastructure.Data;
 using VidPulse.Api.Infrastructure.Notifications;
 using VidPulse.Api.Infrastructure.Storage;
+using VidPulse.Api.Infrastructure.Streaming;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -94,6 +97,58 @@ builder.Services.Configure<CloudinarySettings>(builder.Configuration.GetSection(
 builder.Services.AddSingleton<IJwtTokenService, JwtTokenService>();
 builder.Services.AddSingleton<SseNotificationBroker>();
 builder.Services.AddScoped<IMediaStorageService, MediaStorageService>();
+builder.Services.AddSingleton<HlsTranscodingService>();
+builder.Services.AddSingleton<IHlsTranscodeQueue>(sp => sp.GetRequiredService<HlsTranscodingService>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<HlsTranscodingService>());
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, ct) =>
+    {
+        var retryAfter = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var ts)
+            ? Math.Max(1, (int)Math.Ceiling(ts.TotalSeconds))
+            : 60;
+        context.HttpContext.Response.Headers.RetryAfter = retryAfter.ToString();
+        context.HttpContext.Response.ContentType = "application/json";
+        await context.HttpContext.Response.WriteAsJsonAsync(new
+        {
+            message = "Too many requests. Please try again later.",
+            retryAfterSeconds = retryAfter
+        }, ct);
+    };
+
+    static string GetClientIp(HttpContext ctx) =>
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+    options.AddPolicy("auth", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        GetClientIp(ctx),
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 10,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        }));
+
+    options.AddPolicy("upload", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        GetClientIp(ctx),
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 10,
+            Window = TimeSpan.FromMinutes(5),
+            QueueLimit = 0
+        }));
+
+    options.AddPolicy("mutations", ctx => RateLimitPartition.GetSlidingWindowLimiter(
+        GetClientIp(ctx),
+        _ => new SlidingWindowRateLimiterOptions
+        {
+            PermitLimit = 60,
+            Window = TimeSpan.FromMinutes(1),
+            SegmentsPerWindow = 4,
+            QueueLimit = 0
+        }));
+});
 
 builder.Services.Configure<FormOptions>(options =>
 {
@@ -110,6 +165,7 @@ app.UseForwardedHeaders();
 app.UseExceptionHandler();
 app.UseHttpsRedirection();
 app.UseCors("Frontend");
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 

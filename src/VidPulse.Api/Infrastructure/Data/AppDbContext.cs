@@ -17,6 +17,9 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, int>
     public DbSet<LikeDislike> LikesDislikes => Set<LikeDislike>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<WatchHistory> WatchHistories => Set<WatchHistory>();
+    public DbSet<Playlist> Playlists => Set<Playlist>();
+    public DbSet<PlaylistVideo> PlaylistVideos => Set<PlaylistVideo>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -77,6 +80,37 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, int>
         {
             entity.ToTable("Notifications");
             entity.HasIndex(n => new { n.RecipientUserId, n.IsRead, n.CreatedAtUtc });
+        });
+
+        builder.Entity<WatchHistory>(entity =>
+        {
+            entity.ToTable("WatchHistories");
+            entity.HasKey(w => new { w.AppUserId, w.VideoId });
+            entity.HasIndex(w => new { w.AppUserId, w.WatchedAtUtc });
+            entity.HasOne(w => w.Video)
+                .WithMany()
+                .HasForeignKey(w => w.VideoId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<Playlist>(entity =>
+        {
+            entity.ToTable("Playlists");
+            entity.HasIndex(p => new { p.AppUserId, p.IsWatchLater });
+        });
+
+        builder.Entity<PlaylistVideo>(entity =>
+        {
+            entity.ToTable("PlaylistVideos");
+            entity.HasKey(pv => new { pv.PlaylistId, pv.VideoId });
+            entity.HasOne(pv => pv.Playlist)
+                .WithMany(p => p.Videos)
+                .HasForeignKey(pv => pv.PlaylistId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(pv => pv.Video)
+                .WithMany()
+                .HasForeignKey(pv => pv.VideoId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

@@ -127,19 +127,19 @@ export default function LoginPage() {
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
-              onClick={() => quickFill("admin@example.com", "Password123!")}
+              onClick={() => quickFill("adminexample@gmail.com", "password123")}
               className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-left text-xs hover:border-amber-500/50 transition"
             >
               <span className="block font-semibold text-amber-300">Admin</span>
-              <span className="text-[11px] text-zinc-500">admin@example.com</span>
+              <span className="text-[11px] text-zinc-500">adminexample@gmail.com</span>
             </button>
             <button
               type="button"
-              onClick={() => quickFill("john@example.com", "Password123!")}
+              onClick={() => quickFill("johan@gmail.com", "johan123")}
               className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-left text-xs hover:border-red-500/50 transition"
             >
               <span className="block font-semibold text-zinc-200">Creator</span>
-              <span className="text-[11px] text-zinc-500">john@example.com</span>
+              <span className="text-[11px] text-zinc-500">johan@gmail.com</span>
             </button>
           </div>
         </div>

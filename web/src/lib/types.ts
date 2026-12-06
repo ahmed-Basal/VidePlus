@@ -52,6 +52,10 @@ export interface VideoDetailDto {
   videoUrl: string;
   isYouTube: boolean;
   embedUrl: string | null;
+  hlsManifestUrl: string | null;
+  hlsStatus: string;
+  resumeSeconds: number;
+  isInWatchLater: boolean;
   views: number;
   createdAt: string;
   categoryId: number;
@@ -145,4 +149,42 @@ export interface AdminUserDto {
   channelName: string | null;
   videoCount: number;
   isCurrentAdmin: boolean;
+}
+
+export interface SubscriptionsFeedResponse {
+  items: VideoCardDto[];
+  subscribedChannelCount: number;
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
+}
+
+export interface WatchHistoryItemDto {
+  videoId: number;
+  title: string;
+  thumbnailUrl: string;
+  channelName: string;
+  views: number;
+  progressSeconds: number;
+  durationSeconds: number;
+  watchedAtUtc: string;
+}
+
+export interface PlaylistSummaryDto {
+  id: number;
+  name: string;
+  isWatchLater: boolean;
+  videoCount: number;
+  thumbnailUrl: string | null;
+  videoIds: number[];
+  createdAtUtc: string;
+}
+
+export interface PlaylistDetailDto {
+  id: number;
+  name: string;
+  isWatchLater: boolean;
+  createdAtUtc: string;
+  items: VideoCardDto[];
 }

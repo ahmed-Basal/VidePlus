@@ -1,8 +1,10 @@
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using VidPulse.Api.Common;
 using VidPulse.Api.Infrastructure.Data;
 using VidPulse.Api.Infrastructure.Notifications;
 using VidPulse.Api.Infrastructure.Storage;
+using VidPulse.Api.Infrastructure.Streaming;
 
 namespace VidPulse.Api.Features.Videos;
 
@@ -28,6 +30,10 @@ public sealed record VideoDetailDto(
     string VideoUrl,
     bool IsYouTube,
     string? EmbedUrl,
+    string? HlsManifestUrl,
+    string HlsStatus,
+    double ResumeSeconds,
+    bool IsInWatchLater,
     int Views,
     DateTime CreatedAt,
     int CategoryId,
@@ -47,19 +53,89 @@ public sealed record VideoDetailDto(
 
 public sealed record SaveVideoRequest(string Title, string Description, int CategoryId, string VideoUrl, string? ThumbnailUrl);
 
-public sealed class VideoEndpoints : IEndpoint
+public sealed partial class VideoEndpoints : IEndpoint
 {
+    [GeneratedRegex(@"^[a-zA-Z0-9._-]+\.(m3u8|ts)$")]
+    private static partial Regex HlsFileRegex();
+
     public static void Map(IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/videos").WithTags("Videos");
 
         group.MapGet("/", GetFeedAsync).AllowAnonymous();
+        group.MapGet("/subscriptions", GetSubscriptionsFeedAsync).RequireAuthorization();
         group.MapGet("/{id:int}", GetByIdAsync).AllowAnonymous();
         group.MapGet("/{id:int}/stream", StreamVideoAsync).AllowAnonymous();
-        group.MapPost("/", CreateVideoAsync).RequireAuthorization();
-        group.MapPut("/{id:int}", UpdateVideoAsync).RequireAuthorization();
-        group.MapDelete("/{id:int}", DeleteVideoAsync).RequireAuthorization();
-        group.MapPost("/upload", UploadMediaAsync).RequireAuthorization().DisableAntiforgery();
+        group.MapGet("/{id:int}/hls-status", GetHlsStatusAsync).AllowAnonymous();
+        group.MapGet("/{id:int}/hls/{fileName}", ServeHlsFileAsync).AllowAnonymous();
+        group.MapPost("/", CreateVideoAsync).RequireAuthorization().RequireRateLimiting("mutations");
+        group.MapPut("/{id:int}", UpdateVideoAsync).RequireAuthorization().RequireRateLimiting("mutations");
+        group.MapDelete("/{id:int}", DeleteVideoAsync).RequireAuthorization().RequireRateLimiting("mutations");
+        group.MapPost("/upload", UploadMediaAsync).RequireAuthorization().RequireRateLimiting("upload").DisableAntiforgery();
+    }
+
+    private static async Task<IResult> GetSubscriptionsFeedAsync(
+        HttpContext http,
+        AppDbContext db,
+        int page = 1,
+        int pageSize = 12,
+        CancellationToken ct = default)
+    {
+        var userId = http.User.GetUserId();
+        if (userId == null) return Results.Unauthorized();
+
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 50);
+
+        var subscribedChannelIds = await db.Subscriptions.AsNoTracking()
+            .Where(s => s.AppUserId == userId.Value)
+            .Select(s => s.ChannalId)
+            .ToListAsync(ct);
+
+        if (subscribedChannelIds.Count == 0)
+        {
+            return Results.Ok(new
+            {
+                items = Array.Empty<VideoCardDto>(),
+                subscribedChannelCount = 0,
+                page,
+                pageSize,
+                totalCount = 0,
+                totalPages = 0
+            });
+        }
+
+        var query = db.Videos.AsNoTracking()
+            .Where(v => subscribedChannelIds.Contains(v.ChannelId))
+            .OrderByDescending(v => v.CreatedAt)
+            .ThenByDescending(v => v.Id);
+
+        var totalCount = await query.CountAsync(ct);
+        var items = await query
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(v => new VideoCardDto(
+                v.Id,
+                v.Title,
+                v.ThumbnailUrl,
+                v.VideoUrl,
+                v.Views,
+                v.CreatedAt,
+                v.CategoryId,
+                v.Category != null ? v.Category.Name : "General",
+                v.ChannelId,
+                v.Channel != null ? v.Channel.Name : "Creator"))
+            .ToListAsync(ct);
+
+        return Results.Ok(new
+        {
+            items,
+            subscribedChannelCount = subscribedChannelIds.Count,
+            page,
+            pageSize,
+            totalCount,
+            totalPages = (int)Math.Ceiling(totalCount / (double)pageSize)
+        });
     }
 
     private static async Task<IResult> GetFeedAsync(
@@ -144,6 +220,8 @@ public sealed class VideoEndpoints : IEndpoint
                 v.Description,
                 v.ThumbnailUrl,
                 v.VideoUrl,
+                v.HlsManifestUrl,
+                v.HlsStatus,
                 v.Views,
                 v.CreatedAt,
                 v.CategoryId,
@@ -202,6 +280,19 @@ public sealed class VideoEndpoints : IEndpoint
 
         var isYt = YouTubeHelper.IsYouTubeUrl(video.VideoUrl);
 
+        double resumeSeconds = 0;
+        bool isInWatchLater = false;
+        if (currentUserId.HasValue)
+        {
+            resumeSeconds = await db.WatchHistories.AsNoTracking()
+                .Where(w => w.AppUserId == currentUserId.Value && w.VideoId == id)
+                .Select(w => w.ProgressSeconds)
+                .FirstOrDefaultAsync(ct);
+
+            isInWatchLater = await db.PlaylistVideos.AsNoTracking()
+                .AnyAsync(pv => pv.VideoId == id && pv.Playlist != null && pv.Playlist.AppUserId == currentUserId.Value && pv.Playlist.IsWatchLater, ct);
+        }
+
         return Results.Ok(new VideoDetailDto(
             video.Id,
             video.Title,
@@ -210,6 +301,10 @@ public sealed class VideoEndpoints : IEndpoint
             video.VideoUrl,
             isYt,
             isYt ? YouTubeHelper.GetEmbedUrl(video.VideoUrl) : null,
+            video.HlsManifestUrl,
+            video.HlsStatus,
+            resumeSeconds,
+            isInWatchLater,
             video.Views,
             video.CreatedAt,
             video.CategoryId,
@@ -250,29 +345,75 @@ public sealed class VideoEndpoints : IEndpoint
         return Results.Redirect(videoUrl);
     }
 
+    private static async Task<IResult> GetHlsStatusAsync(int id, AppDbContext db, CancellationToken ct)
+    {
+        var data = await db.Videos.AsNoTracking()
+            .Where(v => v.Id == id)
+            .Select(v => new { status = v.HlsStatus, hlsManifestUrl = v.HlsManifestUrl })
+            .FirstOrDefaultAsync(ct);
+
+        return data == null ? Results.NotFound() : Results.Ok(data);
+    }
+
+    private static IResult ServeHlsFileAsync(int id, string fileName, IWebHostEnvironment env)
+    {
+        if (string.IsNullOrWhiteSpace(fileName) || !HlsFileRegex().IsMatch(fileName))
+        {
+            return Results.BadRequest(new { message = "Invalid HLS segment name." });
+        }
+
+        var webRoot = env.WebRootPath ?? Path.Combine(env.ContentRootPath, "wwwroot");
+        var fullPath = Path.Combine(webRoot, "hls", id.ToString(), fileName);
+        if (!File.Exists(fullPath))
+        {
+            return Results.NotFound();
+        }
+
+        var contentType = fileName.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase)
+            ? "application/vnd.apple.mpegurl"
+            : "video/mp2t";
+
+        return Results.File(fullPath, contentType);
+    }
+
     private static async Task<IResult> CreateVideoAsync(
         SaveVideoRequest req,
         HttpContext http,
         AppDbContext db,
         SseNotificationBroker broker,
+        IHlsTranscodeQueue hlsQueue,
         CancellationToken ct)
     {
         var userId = http.User.GetUserId();
         if (userId == null) return Results.Unauthorized();
 
-        if (string.IsNullOrWhiteSpace(req.Title) || string.IsNullOrWhiteSpace(req.Description) ||
-            string.IsNullOrWhiteSpace(req.VideoUrl) || req.CategoryId <= 0)
+        var title = req.Title?.Trim() ?? string.Empty;
+        var description = req.Description?.Trim() ?? string.Empty;
+        var videoUrlInput = req.VideoUrl?.Trim() ?? string.Empty;
+
+        if (title.Length is < 3 or > 150 || description.Length > 4000 || req.CategoryId <= 0 || !InputValidation.IsSafeMediaUrl(videoUrlInput))
         {
-            return Results.BadRequest(new { message = "Title, description, category, and video URL are required." });
+            return Results.BadRequest(new { message = "Invalid title (3-150 chars), description, category, or media URL." });
+        }
+
+        if (!await db.Categories.AnyAsync(c => c.Id == req.CategoryId, ct))
+        {
+            return Results.BadRequest(new { message = "Selected category does not exist." });
         }
 
         var channel = await db.Channels.FirstOrDefaultAsync(c => c.AppUserId == userId.Value, ct);
         if (channel == null) return Results.BadRequest(new { message = "Create a channel in Studio before uploading." });
 
-        var videoUrl = req.VideoUrl.Trim();
+        var videoUrl = videoUrlInput;
         var thumbUrl = req.ThumbnailUrl?.Trim() ?? string.Empty;
 
-        if (YouTubeHelper.IsYouTubeUrl(videoUrl))
+        if (!string.IsNullOrWhiteSpace(thumbUrl) && !InputValidation.IsSafeMediaUrl(thumbUrl))
+        {
+            return Results.BadRequest(new { message = "Invalid thumbnail URL." });
+        }
+
+        var isYouTube = YouTubeHelper.IsYouTubeUrl(videoUrl);
+        if (isYouTube)
         {
             videoUrl = YouTubeHelper.GetWatchUrl(videoUrl);
             if (string.IsNullOrWhiteSpace(thumbUrl))
@@ -288,18 +429,24 @@ public sealed class VideoEndpoints : IEndpoint
 
         var entity = new Video
         {
-            Title = req.Title.Trim(),
-            Description = req.Description.Trim(),
+            Title = title,
+            Description = description,
             CategoryId = req.CategoryId,
             ChannelId = channel.Id,
             VideoUrl = videoUrl,
             ThumbnailUrl = thumbUrl,
+            HlsStatus = isYouTube ? "None" : "Processing",
             CreatedAt = DateTime.UtcNow,
             Views = 0
         };
 
         db.Videos.Add(entity);
         await db.SaveChangesAsync(ct);
+
+        if (!isYouTube)
+        {
+            hlsQueue.Enqueue(entity.Id);
+        }
 
         // Notify subscribers in real time via SSE
         var subscriberIds = await db.Subscriptions.AsNoTracking()
@@ -328,6 +475,7 @@ public sealed class VideoEndpoints : IEndpoint
         SaveVideoRequest req,
         HttpContext http,
         AppDbContext db,
+        IHlsTranscodeQueue hlsQueue,
         CancellationToken ct)
     {
         var userId = http.User.GetUserId();
@@ -341,26 +489,59 @@ public sealed class VideoEndpoints : IEndpoint
             return Results.Forbid();
         }
 
-        video.Title = req.Title.Trim();
-        video.Description = req.Description.Trim();
+        var title = req.Title?.Trim() ?? string.Empty;
+        var description = req.Description?.Trim() ?? string.Empty;
+        if (title.Length is < 3 or > 150 || description.Length > 4000 || req.CategoryId <= 0)
+        {
+            return Results.BadRequest(new { message = "Invalid title, description, or category." });
+        }
+
+        video.Title = title;
+        video.Description = description;
         video.CategoryId = req.CategoryId;
 
-        var videoUrl = req.VideoUrl.Trim();
+        var videoUrl = req.VideoUrl?.Trim() ?? string.Empty;
+        var reencodeHls = false;
         if (!string.IsNullOrWhiteSpace(videoUrl))
         {
-            video.VideoUrl = YouTubeHelper.IsYouTubeUrl(videoUrl) ? YouTubeHelper.GetWatchUrl(videoUrl) : videoUrl;
+            if (!InputValidation.IsSafeMediaUrl(videoUrl))
+            {
+                return Results.BadRequest(new { message = "Invalid video URL." });
+            }
+
+            var normalized = YouTubeHelper.IsYouTubeUrl(videoUrl) ? YouTubeHelper.GetWatchUrl(videoUrl) : videoUrl;
+            if (!string.Equals(video.VideoUrl, normalized, StringComparison.Ordinal))
+            {
+                video.VideoUrl = normalized;
+                if (YouTubeHelper.IsYouTubeUrl(normalized))
+                {
+                    video.HlsStatus = "None";
+                    video.HlsManifestUrl = null;
+                }
+                else
+                {
+                    video.HlsStatus = "Processing";
+                    video.HlsManifestUrl = null;
+                    reencodeHls = true;
+                }
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(req.ThumbnailUrl))
         {
+            if (!InputValidation.IsSafeMediaUrl(req.ThumbnailUrl))
+            {
+                return Results.BadRequest(new { message = "Invalid thumbnail URL." });
+            }
             video.ThumbnailUrl = req.ThumbnailUrl.Trim();
         }
 
         await db.SaveChangesAsync(ct);
+        if (reencodeHls) hlsQueue.Enqueue(video.Id);
         return Results.Ok(new { id = video.Id, title = video.Title });
     }
 
-    private static async Task<IResult> DeleteVideoAsync(int id, HttpContext http, AppDbContext db, CancellationToken ct)
+    private static async Task<IResult> DeleteVideoAsync(int id, HttpContext http, AppDbContext db, IWebHostEnvironment env, CancellationToken ct)
     {
         var userId = http.User.GetUserId();
         if (userId == null) return Results.Unauthorized();
@@ -375,8 +556,17 @@ public sealed class VideoEndpoints : IEndpoint
 
         await db.Comments.Where(c => c.VideoId == id).ExecuteDeleteAsync(ct);
         await db.LikesDislikes.Where(l => l.VideoId == id).ExecuteDeleteAsync(ct);
+        await db.WatchHistories.Where(w => w.VideoId == id).ExecuteDeleteAsync(ct);
+        await db.PlaylistVideos.Where(pv => pv.VideoId == id).ExecuteDeleteAsync(ct);
         db.Videos.Remove(video);
         await db.SaveChangesAsync(ct);
+
+        var webRoot = env.WebRootPath ?? Path.Combine(env.ContentRootPath, "wwwroot");
+        var hlsDir = Path.Combine(webRoot, "hls", id.ToString());
+        if (Directory.Exists(hlsDir))
+        {
+            try { Directory.Delete(hlsDir, recursive: true); } catch { /* ignore */ }
+        }
 
         return Results.Ok(new { success = true });
     }
@@ -387,12 +577,14 @@ public sealed class VideoEndpoints : IEndpoint
         IMediaStorageService storage,
         CancellationToken ct)
     {
-        if (file == null || file.Length == 0)
+        var isVideo = string.Equals(kind, "video", StringComparison.OrdinalIgnoreCase);
+        var (valid, error) = await InputValidation.ValidateUploadedFileAsync(file, isVideo, ct);
+        if (!valid)
         {
-            return Results.BadRequest(new { message = "No file uploaded." });
+            return Results.BadRequest(new { message = error ?? "Invalid media file." });
         }
 
-        var url = string.Equals(kind, "video", StringComparison.OrdinalIgnoreCase)
+        var url = isVideo
             ? await storage.UploadVideoAsync(file, ct)
             : await storage.UploadImageAsync(file, ct);
 

@@ -19,8 +19,8 @@ public sealed class AuthEndpoints : IEndpoint
     {
         var group = app.MapGroup("/api/auth").WithTags("Auth");
 
-        group.MapPost("/register", RegisterAsync).AllowAnonymous();
-        group.MapPost("/login", LoginAsync).AllowAnonymous();
+        group.MapPost("/register", RegisterAsync).AllowAnonymous().RequireRateLimiting("auth");
+        group.MapPost("/login", LoginAsync).AllowAnonymous().RequireRateLimiting("auth");
         group.MapPost("/refresh", RefreshAsync).AllowAnonymous();
         group.MapPost("/logout", LogoutAsync).AllowAnonymous();
         group.MapGet("/me", GetMeAsync).RequireAuthorization();
@@ -34,10 +34,24 @@ public sealed class AuthEndpoints : IEndpoint
         IConfiguration config,
         CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(req.Name) || string.IsNullOrWhiteSpace(req.UserName) ||
-            string.IsNullOrWhiteSpace(req.Email) || string.IsNullOrWhiteSpace(req.Password))
+        if (string.IsNullOrWhiteSpace(req.Name) || req.Name.Trim().Length is < 2 or > 80)
         {
-            return Results.BadRequest(new { message = "Name, username, email, and password are required." });
+            return Results.BadRequest(new { message = "Name must be between 2 and 80 characters." });
+        }
+
+        if (!InputValidation.IsValidUsername(req.UserName))
+        {
+            return Results.BadRequest(new { message = "Username must be 3-30 alphanumeric or underscore characters." });
+        }
+
+        if (!InputValidation.IsValidEmail(req.Email))
+        {
+            return Results.BadRequest(new { message = "A valid email address is required." });
+        }
+
+        if (string.IsNullOrWhiteSpace(req.Password) || req.Password.Length < 6)
+        {
+            return Results.BadRequest(new { message = "Password must be at least 6 characters." });
         }
 
         if (await userManager.FindByEmailAsync(req.Email.Trim()) != null)

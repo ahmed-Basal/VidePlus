@@ -71,6 +71,12 @@ public class Video
     [Required]
     public string VideoUrl { get; set; } = string.Empty;
 
+    [MaxLength(300)]
+    public string? HlsManifestUrl { get; set; }
+
+    [MaxLength(30)]
+    public string HlsStatus { get; set; } = "None";
+
     public int Views { get; set; }
     public int CategoryId { get; set; }
     public int ChannelId { get; set; }
@@ -145,4 +151,49 @@ public class Notification
 
     public bool IsRead { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+}
+
+[Table("WatchHistories")]
+public class WatchHistory
+{
+    public int AppUserId { get; set; }
+    public int VideoId { get; set; }
+    public double ProgressSeconds { get; set; }
+    public double DurationSeconds { get; set; }
+    public DateTime WatchedAtUtc { get; set; } = DateTime.UtcNow;
+
+    [ForeignKey(nameof(AppUserId))]
+    public AppUser? AppUser { get; set; }
+
+    [ForeignKey(nameof(VideoId))]
+    public Video? Video { get; set; }
+}
+
+[Table("Playlists")]
+public class Playlist
+{
+    public int Id { get; set; }
+    public int AppUserId { get; set; }
+
+    [Required, MaxLength(100)]
+    public string Name { get; set; } = string.Empty;
+
+    public bool IsWatchLater { get; set; }
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+
+    public ICollection<PlaylistVideo> Videos { get; set; } = [];
+}
+
+[Table("PlaylistVideos")]
+public class PlaylistVideo
+{
+    public int PlaylistId { get; set; }
+    public int VideoId { get; set; }
+    public DateTime AddedAtUtc { get; set; } = DateTime.UtcNow;
+
+    [ForeignKey(nameof(PlaylistId))]
+    public Playlist? Playlist { get; set; }
+
+    [ForeignKey(nameof(VideoId))]
+    public Video? Video { get; set; }
 }

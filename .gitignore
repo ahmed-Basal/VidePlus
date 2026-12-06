@@ -373,3 +373,8 @@ next-env.d.ts
 
 # Local uploaded media
 src/VidPulse.Api/wwwroot/uploads/
+
+# HLS segments & Playwright outputs
+src/VidPulse.Api/wwwroot/hls/
+web/test-results/
+web/playwright-report/

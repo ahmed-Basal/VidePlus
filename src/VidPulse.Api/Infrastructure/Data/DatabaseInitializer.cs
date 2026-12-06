@@ -278,6 +278,58 @@ public static class DatabaseInitializer
                     CREATE INDEX [IX_Notifications_Recipient] ON [dbo].[Notifications]([RecipientUserId], [IsRead], [CreatedAtUtc]);
                 """);
             }
+
+            if (!await ColumnExistsAsync(conn, "videos", "HlsManifestUrl"))
+            {
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE [dbo].[videos] ADD [HlsManifestUrl] NVARCHAR(300) NULL;");
+            }
+
+            if (!await ColumnExistsAsync(conn, "videos", "HlsStatus"))
+            {
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE [dbo].[videos] ADD [HlsStatus] NVARCHAR(30) NOT NULL DEFAULT N'None';");
+            }
+
+            if (!await TableExistsAsync(conn, "WatchHistories"))
+            {
+                await db.Database.ExecuteSqlRawAsync("""
+                    CREATE TABLE [dbo].[WatchHistories] (
+                        [AppUserId] INT NOT NULL,
+                        [VideoId] INT NOT NULL,
+                        [ProgressSeconds] FLOAT NOT NULL DEFAULT 0,
+                        [DurationSeconds] FLOAT NOT NULL DEFAULT 0,
+                        [WatchedAtUtc] DATETIME2 NOT NULL,
+                        CONSTRAINT [PK_WatchHistories] PRIMARY KEY ([AppUserId], [VideoId])
+                    );
+                    CREATE INDEX [IX_WatchHistories_User_WatchedAt] ON [dbo].[WatchHistories]([AppUserId], [WatchedAtUtc]);
+                """);
+            }
+
+            if (!await TableExistsAsync(conn, "Playlists"))
+            {
+                await db.Database.ExecuteSqlRawAsync("""
+                    CREATE TABLE [dbo].[Playlists] (
+                        [Id] INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                        [AppUserId] INT NOT NULL,
+                        [Name] NVARCHAR(100) NOT NULL,
+                        [IsWatchLater] BIT NOT NULL DEFAULT 0,
+                        [CreatedAtUtc] DATETIME2 NOT NULL
+                    );
+                    CREATE INDEX [IX_Playlists_User_WatchLater] ON [dbo].[Playlists]([AppUserId], [IsWatchLater]);
+                """);
+            }
+
+            if (!await TableExistsAsync(conn, "PlaylistVideos"))
+            {
+                await db.Database.ExecuteSqlRawAsync("""
+                    CREATE TABLE [dbo].[PlaylistVideos] (
+                        [PlaylistId] INT NOT NULL,
+                        [VideoId] INT NOT NULL,
+                        [AddedAtUtc] DATETIME2 NOT NULL,
+                        CONSTRAINT [PK_PlaylistVideos] PRIMARY KEY ([PlaylistId], [VideoId]),
+                        CONSTRAINT [FK_PlaylistVideos_Playlists_PlaylistId] FOREIGN KEY ([PlaylistId]) REFERENCES [dbo].[Playlists]([Id]) ON DELETE CASCADE
+                    );
+                """);
+            }
         }
         finally
         {
@@ -293,6 +345,21 @@ public static class DatabaseInitializer
         p.ParameterName = "@t";
         p.Value = tableName;
         cmd.Parameters.Add(p);
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync()) == 1;
+    }
+
+    private static async Task<bool> ColumnExistsAsync(System.Data.Common.DbConnection conn, string tableName, string columnName)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT CASE WHEN COL_LENGTH(N'dbo.' + @t, @c) IS NOT NULL THEN 1 ELSE 0 END";
+        var pt = cmd.CreateParameter();
+        pt.ParameterName = "@t";
+        pt.Value = tableName;
+        cmd.Parameters.Add(pt);
+        var pc = cmd.CreateParameter();
+        pc.ParameterName = "@c";
+        pc.Value = columnName;
+        cmd.Parameters.Add(pc);
         return Convert.ToInt32(await cmd.ExecuteScalarAsync()) == 1;
     }
 }
