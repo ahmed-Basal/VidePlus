@@ -228,6 +228,15 @@ VidePlus/
 │   │   └── stores/                   # Zustand stores (auth, notifications, ui)
 │   ├── .env.example
 │   └── package.json
+├── mobile/                           # React Native + Expo SDK 58 (Expo Router + Redux Toolkit + RTK Query)
+│   ├── app/                          # Expo Router tabs & stack screens (Home, Subscriptions, Studio, Library, Watch, History, Playlists, Admin, Auth)
+│   ├── src/
+│   │   ├── store/                    # Redux Toolkit slices (auth, player, notifications, ui) & vidpulseApi (RTK Query + single-flight refresh)
+│   │   ├── components/               # PlayerContext (expo-video), MiniPlayerBar, SseManager (react-native-sse), VideoCard, VideoForm
+│   │   ├── lib/                      # secureStorage, uploadMedia (XHR progress), format, errors
+│   │   └── theme/                    # Dark/Light design tokens & useTheme hook
+│   ├── __tests__/                    # Jest unit & live backend integration tests
+│   └── README.md
 ├── docs/                             # Brand SVG banner & live app screenshots
 ├── dev.ps1                           # One-command local launcher (Backend :5000 + Frontend :3000)
 └── LICENSE                           # MIT License
@@ -337,6 +346,16 @@ cp .env.example .env.local
 npm install
 npm run dev
 ```
+
+#### 3. Start the Mobile Native App (Expo Go)
+
+```powershell
+cd mobile
+npm install --legacy-peer-deps
+npm start
+```
+
+Scan the QR code with **Expo Go** on Android or iOS. Powered by **Redux Toolkit + RTK Query + Redux Persist + Expo SecureStore**, with a floating YouTube-style **Mini-Player**, real-time **SSE** notifications, and a runtime **Backend Server Switcher** (Live Azure or Local `:5000`) in **Library & Settings**.
 
 ---
 
