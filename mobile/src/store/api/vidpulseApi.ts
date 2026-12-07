@@ -49,9 +49,13 @@ export const vidpulseApi = createApi({
     login: builder.mutation<AuthResponse, { identifier: string; password: string }>({
       query: (body) => ({ url: '/api/auth/login', method: 'POST', body }),
       async onQueryStarted(_, { dispatch, queryFulfilled }) {
-        const { data } = await queryFulfilled;
-        dispatch(setCredentials(data));
-        await saveStoredTokens(data.accessToken, data.refreshToken);
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(setCredentials(data));
+          await saveStoredTokens(data.accessToken, data.refreshToken);
+        } catch {
+          // Handled by caller
+        }
       },
       invalidatesTags: ['Videos', 'Video', 'Subscriptions', 'History', 'Playlists', 'Notifications', 'Channel'],
     }),
@@ -61,9 +65,13 @@ export const vidpulseApi = createApi({
     >({
       query: (body) => ({ url: '/api/auth/register', method: 'POST', body }),
       async onQueryStarted(_, { dispatch, queryFulfilled }) {
-        const { data } = await queryFulfilled;
-        dispatch(setCredentials(data));
-        await saveStoredTokens(data.accessToken, data.refreshToken);
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(setCredentials(data));
+          await saveStoredTokens(data.accessToken, data.refreshToken);
+        } catch {
+          // Handled by caller
+        }
       },
       invalidatesTags: ['Videos', 'Channel', 'Playlists'],
     }),
@@ -224,12 +232,16 @@ export const vidpulseApi = createApi({
         body: { content },
       }),
       async onQueryStarted({ videoId }, { dispatch, queryFulfilled }) {
-        const { data } = await queryFulfilled;
-        dispatch(
-          vidpulseApi.util.updateQueryData('getVideoById', videoId, (draft) => {
-            draft.comments.unshift(data);
-          })
-        );
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(
+            vidpulseApi.util.updateQueryData('getVideoById', videoId, (draft) => {
+              draft.comments.unshift(data);
+            })
+          );
+        } catch {
+          // Handled by caller
+        }
       },
     }),
     deleteComment: builder.mutation<

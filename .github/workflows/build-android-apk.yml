@@ -1,0 +1,119 @@
+name: Build & Release Android APK (Free)
+
+on:
+  push:
+    tags:
+      - 'mobile-v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-apk:
+    name: Build Standalone Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install Mobile Dependencies
+        working-directory: mobile
+        run: npm ci --legacy-peer-deps
+
+      - name: Quality Gate (TypeScript & Jest)
+        working-directory: mobile
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Expo Prebuild (Android)
+        working-directory: mobile
+        env:
+          EXPO_PUBLIC_API_URL: https://vidpulse-ahmed.azurewebsites.net
+        run: npx expo prebuild --platform android --non-interactive --clean
+
+      - name: Enable Cleartext Traffic for Optional Local Dev Switcher
+        working-directory: mobile
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if ! grep -q 'android:usesCleartextTraffic' "$MANIFEST"; then
+            sed -i 's/<application /<application android:usesCleartextTraffic="true" /' "$MANIFEST"
+          fi
+
+      - name: Build Release APK
+        working-directory: mobile/android
+        env:
+          EXPO_PUBLIC_API_URL: https://vidpulse-ahmed.azurewebsites.net
+          ORG_GRADLE_PROJECT_reactNativeArchitectures: arm64-v8a,armeabi-v7a
+          GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx4g
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Verify & Prepare Signed VidPulse-Android.apk
+        run: |
+          APK_PATH=$(find mobile/android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          if [ -z "$APK_PATH" ]; then
+            echo "No APK found!"
+            exit 1
+          fi
+          echo "Found APK: $APK_PATH"
+          cp "$APK_PATH" VidPulse-Android.apk
+
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name "apksigner" 2>/dev/null | sort -V | tail -n 1)
+          if [ -n "$APKSIGNER" ] && ! "$APKSIGNER" verify VidPulse-Android.apk >/dev/null 2>&1; then
+            echo "APK is unsigned; signing with demo release keystore..."
+            keytool -genkey -v -keystore demo-release.keystore -alias vidpulse \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass vidpulse123 -keypass vidpulse123 \
+              -dname "CN=VidPulse, OU=Mobile, O=VidPulse, L=Cairo, C=EG"
+            "$APKSIGNER" sign --ks demo-release.keystore --ks-pass pass:vidpulse123 \
+              --key-pass pass:vidpulse123 --ks-key-alias vidpulse VidPulse-Android.apk
+            rm -f demo-release.keystore
+          fi
+          ls -lh VidPulse-Android.apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VidPulse-Android-APK
+          path: VidPulse-Android.apk
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            TAG="${{ github.ref_name }}"
+          else
+            TAG="mobile-latest"
+          fi
+
+          NOTES="Standalone Android APK for **VidPulse Mobile** (React Native + Expo SDK 58 + Redux Toolkit + RTK Query).
+
+          - Connects by default to the live Azure backend: https://vidpulse-ahmed.azurewebsites.net
+          - Switchable to a local backend anytime in **Library & Settings -> Backend Server**
+          - Demo accounts (1-tap Quick-Fill on Sign In): \`johan@gmail.com\` / \`johan123\` (Creator), \`adminexample@gmail.com\` / \`password123\` (Admin)"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" VidPulse-Android.apk --clobber
+          else
+            gh release create "$TAG" VidPulse-Android.apk \
+              --title "VidPulse Android ($TAG)" \
+              --notes "$NOTES"
+          fi

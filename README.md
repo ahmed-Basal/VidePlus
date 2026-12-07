@@ -10,6 +10,7 @@
 
 <p>
   <a href="https://vidpulse-web-ahmed.azurewebsites.net"><img src="https://img.shields.io/badge/Live_Demo-Azure_($0%2Fmo)-0078D4?style=for-the-badge&logo=microsoftazure&logoColor=white" alt="Live Demo on Azure ($0/mo)" /></a>
+  <a href="https://github.com/ahmed-Basal/VidePlus/releases/latest/download/VidPulse-Android.apk"><img src="https://img.shields.io/badge/Android_APK-Download_Free-3DDC84?style=for-the-badge&logo=android&logoColor=black" alt="Download Android APK" /></a>
   <a href="https://dotnet.microsoft.com/"><img src="https://img.shields.io/badge/.NET-10.0-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt=".NET 10" /></a>
   <a href="https://nextjs.org/"><img src="https://img.shields.io/badge/Next.js-15.5-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js 15" /></a>
   <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-19.1-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React 19" /></a>

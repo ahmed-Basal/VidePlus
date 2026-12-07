@@ -30,6 +30,12 @@ npm start
 3. Scan the QR code with **Expo Go** (Android) or the Camera app (iOS).
 4. By default, the app connects to the live Azure backend (`https://vidpulse-ahmed.azurewebsites.net`). You can switch to a local backend anytime in **Library & Settings -> Backend Server**.
 
+## Android APK Deployment ($0/mo via GitHub Releases & EAS)
+
+- **Free Automated GitHub Release APK**: Every `mobile-v*` tag push (or manual trigger of `.github/workflows/build-android-apk.yml`) builds a signed standalone `VidPulse-Android.apk` on GitHub Actions and publishes it to GitHub Releases:
+  `https://github.com/ahmed-Basal/VidePlus/releases/latest/download/VidPulse-Android.apk`
+- **Optional Expo EAS Preview APK**: `npx eas-cli build -p android --profile preview` (configured in `eas.json`).
+
 ## Verification
 
 ```powershell
