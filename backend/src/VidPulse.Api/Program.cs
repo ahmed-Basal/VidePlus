@@ -104,6 +104,7 @@ if (!string.IsNullOrWhiteSpace(configuredFrontendUrl))
 {
     allowedOriginsList.Add(configuredFrontendUrl.TrimEnd('/'));
 }
+allowedOriginsList.Add("https://ahmed-basal.github.io");
 
 var allowedOrigins = allowedOriginsList.ToArray();
 

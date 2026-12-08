@@ -1,0 +1,71 @@
+name: Deploy Live Mobile App (GitHub Pages)
+
+on:
+  push:
+    branches:
+      - master
+      - main
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/deploy-mobile-web.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy-mobile-web:
+    name: Export Expo Mobile Web & Deploy to GitHub Pages
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Install Mobile Dependencies
+        working-directory: mobile
+        run: npm ci --legacy-peer-deps
+
+      - name: TypeScript & Jest Quality Gate
+        working-directory: mobile
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Export Expo Mobile Web App
+        working-directory: mobile
+        env:
+          EXPO_WEB_BASE_URL: /VidePlus
+          EXPO_PUBLIC_API_URL: https://vidpulse-ahmed.azurewebsites.net
+        run: |
+          npx expo export --platform web --output-dir dist
+          cp dist/index.html dist/404.html
+          touch dist/.nojekyll
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: mobile/dist
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

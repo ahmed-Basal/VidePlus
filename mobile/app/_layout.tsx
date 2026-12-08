@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Stack } from 'expo-router';
@@ -27,7 +27,7 @@ function RootShell() {
     }
   }, [hydrated, dispatch]);
 
-  return (
+  const content = (
     <View style={[styles.root, { backgroundColor: theme.bg }]}>
       <StatusBar style={theme.mode === 'dark' ? 'light' : 'dark'} />
       <SseManager />
@@ -82,6 +82,18 @@ function RootShell() {
       <ToastOverlay />
     </View>
   );
+
+  if (Platform.OS === 'web') {
+    return (
+      <View style={styles.webBackdrop}>
+        <View style={[styles.webPhoneShell, { borderColor: theme.border }]}>
+          {content}
+        </View>
+      </View>
+    );
+  }
+
+  return content;
 }
 
 export default function RootLayout() {
@@ -103,5 +115,19 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+  },
+  webBackdrop: {
+    flex: 1,
+    backgroundColor: '#050507',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  webPhoneShell: {
+    flex: 1,
+    width: '100%',
+    maxWidth: 440,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    overflow: 'hidden',
   },
 });

@@ -5,11 +5,12 @@
 <h1>VidPulse (VidePlus)</h1>
 
 <p>
-  <strong>A production-grade, full-stack video streaming &amp; creator studio platform built with .NET 10 Vertical Slices and Next.js 15 — live 100% on Microsoft Azure at $0/month.</strong>
+  <strong>A production-grade, cross-platform video streaming &amp; creator studio platform (Web + Native Android Mobile) built with .NET 10 Vertical Slices, Next.js 15, and React Native + Expo + Redux Toolkit — live 100% at $0/month.</strong>
 </p>
 
 <p>
   <a href="https://vidpulse-web-ahmed.azurewebsites.net"><img src="docs/assets/badges/live-demo.svg" alt="Live Demo on Azure ($0/mo)" /></a>
+  <a href="https://ahmed-basal.github.io/VidePlus/"><img src="docs/assets/badges/live-mobile.svg" alt="Live Mobile App in Browser" /></a>
   <a href="https://github.com/ahmed-Basal/VidePlus/releases/latest/download/VidPulse-Android.apk"><img src="docs/assets/badges/android-apk.svg" alt="Download Android APK" /></a>
   <a href="https://dotnet.microsoft.com/"><img src="docs/assets/badges/dotnet.svg" alt=".NET 10" /></a>
   <a href="https://nextjs.org/"><img src="docs/assets/badges/nextjs.svg" alt="Next.js 15" /></a>
@@ -44,6 +45,8 @@ VidPulse is deployed end-to-end on **Microsoft Azure** using a **$0/month** free
 | Service | Live URL / Resource | Runtime & Tier |
 | :--- | :--- | :--- |
 | **Web App (Next.js 15 Static Export)** | https://vidpulse-web-ahmed.azurewebsites.net | Azure App Service Linux (`NODE\|22-lts`, **F1 Free**, Spain Central, zero-dependency static server) |
+| **Live Mobile App (React Native + Expo + Redux)** | https://ahmed-basal.github.io/VidePlus/ | **GitHub Pages ($0/mo)** — interactive mobile app preview (Expo Router, Redux Toolkit + RTK Query, live SSE &amp; 1-tap Demo Login) |
+| **Android Native APK (Standalone Release)** | https://github.com/ahmed-Basal/VidePlus/releases/latest/download/VidPulse-Android.apk | **GitHub Releases ($0/mo)** — signed `VidPulse-Android.apk` built via Gradle (`arm64-v8a` + `armeabi-v7a`) |
 | **Backend API (.NET 10 Vertical Slices)** | https://vidpulse-ahmed.azurewebsites.net/health | Azure App Service Linux (`DOTNETCORE\|10.0`, **F1 Free**, Italy North, System Managed Identity) |
 | **Database** | `vidpulse-sql-in26` / `vidpulsedb` | Azure SQL Serverless **Free Offer** (`GP_S_Gen5`, AutoPause + automatic schema bootstrap) |
 | **Media Storage** | `stvidpulseas26` (`vidpulse-videos`, `vidpulse-thumbnails`) | Azure Blob Storage (`Standard_LRS`, Germany West Central, SHA-256 deduplication) |
@@ -199,7 +202,7 @@ Verify live delivery with an Admin token via `POST /api/admin/email/test` (`{"to
 
 ### Mobile Native App Visual Tour (React Native + Expo + Redux Toolkit)
 
-Download the free standalone Android APK directly: [**Download VidPulse-Android.apk**](https://github.com/ahmed-Basal/VidePlus/releases/latest/download/VidPulse-Android.apk)
+Try it live right now in your browser or install on Android: [**Open Live Mobile Demo**](https://ahmed-basal.github.io/VidePlus/) • [**Download VidPulse-Android.apk**](https://github.com/ahmed-Basal/VidePlus/releases/latest/download/VidPulse-Android.apk)
 
 <table>
   <tr>

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { AppState, AppStateStatus } from 'react-native';
-import EventSource from 'react-native-sse';
+import { AppState, AppStateStatus, Platform } from 'react-native';
+import RNEventSource from 'react-native-sse';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { vidpulseApi } from '@/store/api/vidpulseApi';
 import {
@@ -19,7 +19,7 @@ export function SseManager() {
   const accessToken = useAppSelector((s) => s.auth.accessToken);
   const apiBaseUrl = useAppSelector((s) => s.ui.apiBaseUrl);
 
-  const esRef = useRef<EventSource<CustomSseEvents> | null>(null);
+  const esRef = useRef<{ close: () => void; removeAllEventListeners?: () => void } | null>(null);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const backoffRef = useRef(2000);
   const appStateRef = useRef<AppStateStatus>((AppState.currentState as AppStateStatus) || 'active');
@@ -34,7 +34,7 @@ export function SseManager() {
       }
       if (esRef.current) {
         try {
-          esRef.current.removeAllEventListeners();
+          esRef.current.removeAllEventListeners?.();
           esRef.current.close();
         } catch {
           // Ignore close errors
@@ -69,21 +69,11 @@ export function SseManager() {
         if (cancelled || !ticket) return;
 
         const streamUrl = `${base}/api/notifications/stream?ticket=${encodeURIComponent(ticket)}`;
-        const es = new EventSource<CustomSseEvents>(streamUrl, {
-          pollingInterval: 0,
-        });
-        esRef.current = es;
 
-        es.addEventListener('connected', () => {
-          if (cancelled) return;
-          backoffRef.current = 2000;
-          dispatch(setSseConnected(true));
-        });
-
-        es.addEventListener('notification', (event) => {
-          if (cancelled || !event.data) return;
+        const handleNotification = (rawData: string | null | undefined) => {
+          if (cancelled || !rawData) return;
           try {
-            const payload = JSON.parse(event.data) as NotificationDto;
+            const payload = JSON.parse(rawData) as NotificationDto;
             dispatch(notificationReceived(payload));
             dispatch(
               addToast({
@@ -97,15 +87,43 @@ export function SseManager() {
           } catch {
             // Ignore malformed JSON
           }
-        });
+        };
 
-        es.addEventListener('error', () => {
+        const handleError = () => {
           if (cancelled) return;
           cleanupStream();
           const delay = backoffRef.current;
           backoffRef.current = Math.min(backoffRef.current * 2, 30_000);
           reconnectTimerRef.current = setTimeout(connect, delay);
-        });
+        };
+
+        if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.EventSource !== 'undefined') {
+          const webEs = new window.EventSource(streamUrl);
+          esRef.current = webEs;
+          webEs.addEventListener('connected', () => {
+            if (cancelled) return;
+            backoffRef.current = 2000;
+            dispatch(setSseConnected(true));
+          });
+          webEs.addEventListener('notification', (evt) => {
+            handleNotification((evt as MessageEvent).data);
+          });
+          webEs.onerror = handleError;
+        } else {
+          const es = new RNEventSource<CustomSseEvents>(streamUrl, {
+            pollingInterval: 0,
+          });
+          esRef.current = es;
+          es.addEventListener('connected', () => {
+            if (cancelled) return;
+            backoffRef.current = 2000;
+            dispatch(setSseConnected(true));
+          });
+          es.addEventListener('notification', (event) => {
+            handleNotification(event.data);
+          });
+          es.addEventListener('error', handleError);
+        }
       } catch (err) {
         if (cancelled) return;
         dispatch(

@@ -271,13 +271,22 @@ export default function WatchScreen() {
       {/* Video Player Surface */}
       <View style={styles.playerBox}>
         {video.isYouTube && video.embedUrl ? (
-          <WebView
-            source={{ uri: video.embedUrl }}
-            style={styles.media}
-            allowsFullscreenVideo
-            javaScriptEnabled
-            domStorageEnabled
-          />
+          Platform.OS === 'web' ? (
+            <iframe
+              src={video.embedUrl}
+              style={{ width: '100%', height: '100%', border: 0 }}
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+              allowFullScreen
+            />
+          ) : (
+            <WebView
+              source={{ uri: video.embedUrl }}
+              style={styles.media}
+              allowsFullscreenVideo
+              javaScriptEnabled
+              domStorageEnabled
+            />
+          )
         ) : (
           <>
             <VideoView

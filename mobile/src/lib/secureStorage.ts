@@ -3,7 +3,22 @@ import * as SecureStore from 'expo-secure-store';
 const ACCESS_TOKEN_KEY = 'vidpulse_access_token';
 const REFRESH_TOKEN_KEY = 'vidpulse_refresh_token';
 
+function isBrowserWeb(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.document !== 'undefined' &&
+    typeof window.sessionStorage !== 'undefined'
+  );
+}
+
 async function safeGet(key: string): Promise<string | null> {
+  if (isBrowserWeb()) {
+    try {
+      return window.sessionStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  }
   try {
     return await SecureStore.getItemAsync(key);
   } catch {
@@ -12,14 +27,30 @@ async function safeGet(key: string): Promise<string | null> {
 }
 
 async function safeSet(key: string, value: string): Promise<void> {
+  if (isBrowserWeb()) {
+    try {
+      window.sessionStorage.setItem(key, value);
+    } catch {
+      // Ignore storage restrictions
+    }
+    return;
+  }
   try {
     await SecureStore.setItemAsync(key, value);
   } catch {
-    // Fallback ignored when SecureStore is unavailable (e.g., web or test env)
+    // Fallback ignored when SecureStore is unavailable (e.g., Jest env)
   }
 }
 
 async function safeDelete(key: string): Promise<void> {
+  if (isBrowserWeb()) {
+    try {
+      window.sessionStorage.removeItem(key);
+    } catch {
+      // Ignore
+    }
+    return;
+  }
   try {
     await SecureStore.deleteItemAsync(key);
   } catch {

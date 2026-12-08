@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="212" height="28" role="img" aria-label="Live Mobile: Try in Browser">
+  <title>Live Mobile: Try in Browser</title>
+  <clipPath id="r"><rect width="212" height="28" rx="4" fill="#fff"/></clipPath>
+  <g clip-path="url(#r)">
+    <rect width="102" height="28" fill="#27272A"/>
+    <rect x="102" width="110" height="28" fill="#DC2626"/>
+  </g>
+  <g text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="10.5" font-weight="700" letter-spacing="0.6">
+    <text x="51" y="17.5" fill="#FAFAFA">LIVE MOBILE</text>
+    <text x="157" y="17.5" fill="#FFFFFF">TRY IN BROWSER</text>
+  </g>
+</svg>
