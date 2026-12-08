@@ -23,6 +23,7 @@ import {
 import { EmailVerificationBanner } from '@/components/EmailVerificationBanner';
 import { EmptyState } from '@/components/EmptyState';
 import { VideoFeedSkeleton } from '@/components/LoadingSkeleton';
+import { QueueHeaderButton } from '@/components/QueueButton';
 import { VideoCard } from '@/components/VideoCard';
 import { useGetVideosFeedQuery } from '@/store/api/vidpulseApi';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
@@ -126,6 +127,7 @@ export default function HomeScreen() {
         </View>
 
         <View style={styles.headerActions}>
+          <QueueHeaderButton />
           <TouchableOpacity
             onPress={() => setSearchOpen((prev) => !prev)}
             style={[styles.iconBtn, { backgroundColor: theme.surfaceElevated }]}

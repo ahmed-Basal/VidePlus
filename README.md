@@ -5,7 +5,7 @@
 <h1>VidPulse (VidePlus)</h1>
 
 <p>
-  <strong>A production-grade, cross-platform video streaming &amp; creator studio platform (Web + Native Android Mobile) built with .NET 10 Vertical Slices, Next.js 15, and React Native + Expo + Redux Toolkit — live 100% at $0/month.</strong>
+  <strong>A production-grade, cross-platform video streaming &amp; creator studio platform (Web + Native Android Mobile) built with .NET 10 Vertical Slices, Next.js 15, and React Native + Expo (Redux Toolkit + RTK Query + MobX) — live 100% at $0/month.</strong>
 </p>
 
 <p>
@@ -45,7 +45,7 @@ VidPulse is deployed end-to-end on **Microsoft Azure** using a **$0/month** free
 | Service | Live URL / Resource | Runtime & Tier |
 | :--- | :--- | :--- |
 | **Web App (Next.js 15 Static Export)** | https://vidpulse-web-ahmed.azurewebsites.net | Azure App Service Linux (`NODE\|22-lts`, **F1 Free**, Spain Central, zero-dependency static server) |
-| **Live Mobile App (React Native + Expo + Redux)** | https://ahmed-basal.github.io/VidePlus/ | **GitHub Pages ($0/mo)** — interactive mobile app preview (Expo Router, Redux Toolkit + RTK Query, live SSE &amp; 1-tap Demo Login) |
+| **Live Mobile App (React Native + Expo + Redux + MobX)** | https://ahmed-basal.github.io/VidePlus/ | **GitHub Pages ($0/mo)** — interactive mobile app preview (Expo Router, Redux Toolkit + RTK Query, MobX Up Next Queue, live SSE &amp; 1-tap Demo Login) |
 | **Android Native APK (Standalone Release)** | https://github.com/ahmed-Basal/VidePlus/releases/latest/download/VidPulse-Android.apk | **GitHub Releases ($0/mo)** — signed `VidPulse-Android.apk` built via Gradle (`arm64-v8a` + `armeabi-v7a`) |
 | **Backend API (.NET 10 Vertical Slices)** | https://vidpulse-ahmed.azurewebsites.net/health | Azure App Service Linux (`DOTNETCORE\|10.0`, **F1 Free**, Italy North, System Managed Identity) |
 | **Database** | `vidpulse-sql-in26` / `vidpulsedb` | Azure SQL Serverless **Free Offer** (`GP_S_Gen5`, AutoPause + automatic schema bootstrap) |
@@ -276,11 +276,12 @@ VidePlus/
 │   │   └── stores/                   # Zustand stores (auth, notifications, ui)
 │   ├── .env.example
 │   └── package.json
-├── mobile/                           # React Native + Expo SDK 58 (Expo Router + Redux Toolkit + RTK Query)
+├── mobile/                           # React Native + Expo SDK 58 (Expo Router + Redux Toolkit + RTK Query + MobX)
 │   ├── app/                          # Expo Router tabs & stack screens (Home, Subscriptions, Studio, Library, Watch, History, Playlists, Admin, Auth)
 │   ├── src/
 │   │   ├── store/                    # Redux Toolkit slices (auth, player, notifications, ui) & vidpulseApi (RTK Query + single-flight refresh)
-│   │   ├── components/               # PlayerContext (expo-video), MiniPlayerBar, SseManager (react-native-sse), VideoCard, VideoForm
+│   │   ├── mobx/                     # MobX reactive WatchQueueStore (makeAutoObservable + computed Up Next Play Queue)
+│   │   ├── components/               # PlayerContext (expo-video), MiniPlayerBar, QueueModal (observer), SseManager (react-native-sse), VideoCard, VideoForm
 │   │   ├── lib/                      # secureStorage, uploadMedia (XHR progress), format, errors
 │   │   └── theme/                    # Dark/Light design tokens & useTheme hook
 │   ├── __tests__/                    # Jest unit & live backend integration tests

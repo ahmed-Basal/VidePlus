@@ -21,6 +21,7 @@ import {
   Clock,
   Edit3,
   Gauge,
+  ListMusic,
   ListPlus,
   Send,
   Share2,
@@ -32,6 +33,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { useGlobalPlayer } from '@/components/PlayerContext';
 import { PlaylistPickerModal } from '@/components/PlaylistPickerModal';
 import { VideoCard } from '@/components/VideoCard';
+import { watchQueueStore } from '@/mobx/watchQueueStore';
 import { getApiErrorMessage } from '@/lib/errors';
 import {
   formatDuration,
@@ -491,6 +493,29 @@ export default function WatchScreen() {
           >
             <ListPlus size={16} color={theme.text} />
             <Text style={[styles.actionText, { color: theme.text }]}>Save</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={() => {
+              const added = watchQueueStore.enqueue({
+                id: video.id,
+                title: video.title,
+                thumbnailUrl: video.thumbnailUrl,
+                channelId: video.channelId,
+                channelName: video.channelName,
+              });
+              if (added) {
+                dispatch(addToast({ message: 'Added to Up Next Queue (MobX)', type: 'success' }));
+              }
+              watchQueueStore.openModal();
+            }}
+            style={[
+              styles.actionPill,
+              { backgroundColor: theme.surfaceElevated, borderColor: theme.border },
+            ]}
+          >
+            <ListMusic size={16} color={theme.text} />
+            <Text style={[styles.actionText, { color: theme.text }]}>Queue</Text>
           </TouchableOpacity>
 
           <TouchableOpacity

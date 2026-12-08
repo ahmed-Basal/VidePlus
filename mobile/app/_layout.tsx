@@ -9,6 +9,7 @@ import { PersistGate } from 'redux-persist/integration/react';
 import { ColdStartBanner } from '@/components/ColdStartBanner';
 import { MiniPlayerBar } from '@/components/MiniPlayerBar';
 import { PlayerProvider } from '@/components/PlayerContext';
+import { QueueModal } from '@/components/QueueModal';
 import { SseManager } from '@/components/SseManager';
 import { ToastOverlay } from '@/components/ToastOverlay';
 import { persistor, store } from '@/store';
@@ -78,6 +79,7 @@ function RootShell() {
         />
       </Stack>
       <MiniPlayerBar />
+      <QueueModal />
       <ColdStartBanner />
       <ToastOverlay />
     </View>

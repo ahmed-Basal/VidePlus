@@ -9,6 +9,8 @@ Native iOS & Android companion app for **VidPulse**, built with **Expo Router**,
   - `notificationsSlice` + `SseManager` (`react-native-sse`) with `AppState` foreground/background auto-reconnect and live toasts.
   - `uiSlice` (`redux-persist` + `AsyncStorage`) for Dark/Light theme, search history, and runtime **Backend Server Switcher** (Live Azure / Local Emulator / Custom LAN IP).
   - `vidpulseApi` (RTK Query) covering all 8 `.NET 10` backend vertical slices with optimistic updates for likes, subscriptions, and Watch Later.
+- **MobX Reactive Queue (`src/mobx/watchQueueStore.ts`)**:
+  - `WatchQueueStore` (`makeAutoObservable`, `computed` selectors `count`, `hasNext`, `hasPrevious`, `currentItem`, `nextItem`) paired with `observer()` UI (`QueueHeaderButton`, `QueueModal`, and `+ Queue` controls on `VideoCard` & Watch Screen).
 - **Full Feature Parity**:
   - Home Feed (search, recent searches, categories, sort, infinite scroll)
   - Subscriptions Feed
