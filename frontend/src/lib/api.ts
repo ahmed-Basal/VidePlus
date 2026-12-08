@@ -4,6 +4,7 @@ export const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
 ).replace(/\/$/, "");
 
+const ACCESS_FALLBACK_KEY = "vidpulse_at_fallback";
 const REFRESH_FALLBACK_KEY = "vidpulse_rt_fallback";
 
 let inMemoryAccessToken: string | null = null;
@@ -18,10 +19,18 @@ export class ApiError extends Error {
 }
 
 export function getAccessToken(): string | null {
-  return inMemoryAccessToken;
+  if (inMemoryAccessToken) return inMemoryAccessToken;
+  if (typeof window === "undefined") return null;
+  try {
+    const stored = window.sessionStorage.getItem(ACCESS_FALLBACK_KEY);
+    if (stored) inMemoryAccessToken = stored;
+    return inMemoryAccessToken;
+  } catch {
+    return null;
+  }
 }
 
-function getFallbackRefreshToken(): string | null {
+export function getFallbackRefreshToken(): string | null {
   if (typeof window === "undefined") return null;
   try {
     return window.sessionStorage.getItem(REFRESH_FALLBACK_KEY);
@@ -32,9 +41,14 @@ function getFallbackRefreshToken(): string | null {
 
 export function setAuthSession(auth: AuthResponse): void {
   inMemoryAccessToken = auth.accessToken || null;
-  if (typeof window !== "undefined" && auth.refreshToken) {
+  if (typeof window !== "undefined") {
     try {
-      window.sessionStorage.setItem(REFRESH_FALLBACK_KEY, auth.refreshToken);
+      if (auth.accessToken) {
+        window.sessionStorage.setItem(ACCESS_FALLBACK_KEY, auth.accessToken);
+      }
+      if (auth.refreshToken) {
+        window.sessionStorage.setItem(REFRESH_FALLBACK_KEY, auth.refreshToken);
+      }
     } catch {
       // Ignore storage restrictions
     }
@@ -45,6 +59,7 @@ export function clearAuthSession(): void {
   inMemoryAccessToken = null;
   if (typeof window !== "undefined") {
     try {
+      window.sessionStorage.removeItem(ACCESS_FALLBACK_KEY);
       window.sessionStorage.removeItem(REFRESH_FALLBACK_KEY);
     } catch {
       // Ignore storage restrictions
@@ -128,12 +143,19 @@ export async function apiFetch<T>(
     });
   };
 
-  let res = await execute(inMemoryAccessToken);
+  const initialToken = getAccessToken();
+  let res = await execute(initialToken);
 
   if (res.status === 401 && !isRefreshCall && !isLoginOrRegister) {
-    const refreshed = await refreshAuthSession();
-    if (refreshed?.accessToken) {
-      res = await execute(refreshed.accessToken);
+    const latestToken = getAccessToken();
+    if (!initialToken && latestToken) {
+      // User logged in concurrently while this unauthenticated request was in-flight
+      res = await execute(latestToken);
+    } else {
+      const refreshed = await refreshAuthSession();
+      if (refreshed?.accessToken) {
+        res = await execute(refreshed.accessToken);
+      }
     }
   }
 
@@ -212,7 +234,7 @@ export function uploadWithProgress(
       xhr.send(formData);
     };
 
-    send(inMemoryAccessToken, false);
+    send(getAccessToken(), false);
   });
 }
 
