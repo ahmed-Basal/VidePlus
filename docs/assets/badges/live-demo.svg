@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="211" height="28" role="img" aria-label="Live Demo: Azure ($0/mo)">
+  <title>Live Demo: Azure ($0/mo)</title>
+  <clipPath id="r"><rect width="211" height="28" rx="4" fill="#fff"/></clipPath>
+  <g clip-path="url(#r)">
+    <rect width="91" height="28" fill="#27272A"/>
+    <rect x="91" width="120" height="28" fill="#0078D4"/>
+  </g>
+  <g text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="10.5" font-weight="700" letter-spacing="0.6">
+    <text x="45.5" y="17.5" fill="#FAFAFA">LIVE DEMO</text>
+    <text x="151" y="17.5" fill="#FFFFFF">AZURE ($0/MO)</text>
+  </g>
+</svg>

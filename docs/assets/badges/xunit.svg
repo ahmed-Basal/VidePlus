@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="181" height="28" role="img" aria-label="xUnit: 15/15 Passing">
+  <title>xUnit: 15/15 Passing</title>
+  <clipPath id="r"><rect width="181" height="28" rx="4" fill="#fff"/></clipPath>
+  <g clip-path="url(#r)">
+    <rect width="61" height="28" fill="#27272A"/>
+    <rect x="61" width="120" height="28" fill="#2EAD33"/>
+  </g>
+  <g text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="10.5" font-weight="700" letter-spacing="0.6">
+    <text x="30.5" y="17.5" fill="#FAFAFA">XUNIT</text>
+    <text x="121" y="17.5" fill="#FFFFFF">15/15 PASSING</text>
+  </g>
+</svg>

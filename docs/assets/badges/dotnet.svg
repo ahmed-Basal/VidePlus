@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="28" role="img" aria-label=".NET: 10.0">
+  <title>.NET: 10.0</title>
+  <clipPath id="r"><rect width="108" height="28" rx="4" fill="#fff"/></clipPath>
+  <g clip-path="url(#r)">
+    <rect width="54" height="28" fill="#27272A"/>
+    <rect x="54" width="54" height="28" fill="#512BD4"/>
+  </g>
+  <g text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="10.5" font-weight="700" letter-spacing="0.6">
+    <text x="27" y="17.5" fill="#FAFAFA">.NET</text>
+    <text x="81" y="17.5" fill="#FFFFFF">10.0</text>
+  </g>
+</svg>

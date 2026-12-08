@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="122" height="28" role="img" aria-label="License: MIT">
+  <title>License: MIT</title>
+  <clipPath id="r"><rect width="122" height="28" rx="4" fill="#fff"/></clipPath>
+  <g clip-path="url(#r)">
+    <rect width="76" height="28" fill="#27272A"/>
+    <rect x="76" width="46" height="28" fill="#F59E0B"/>
+  </g>
+  <g text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="10.5" font-weight="700" letter-spacing="0.6">
+    <text x="38" y="17.5" fill="#FAFAFA">LICENSE</text>
+    <text x="99" y="17.5" fill="#09090B">MIT</text>
+  </g>
+</svg>

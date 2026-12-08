@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="233" height="28" role="img" aria-label="Playwright E2E: 8/8 Passing">
+  <title>Playwright E2E: 8/8 Passing</title>
+  <clipPath id="r"><rect width="233" height="28" rx="4" fill="#fff"/></clipPath>
+  <g clip-path="url(#r)">
+    <rect width="128" height="28" fill="#27272A"/>
+    <rect x="128" width="105" height="28" fill="#2EAD33"/>
+  </g>
+  <g text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="10.5" font-weight="700" letter-spacing="0.6">
+    <text x="64" y="17.5" fill="#FAFAFA">PLAYWRIGHT E2E</text>
+    <text x="180.5" y="17.5" fill="#FFFFFF">8/8 PASSING</text>
+  </g>
+</svg>

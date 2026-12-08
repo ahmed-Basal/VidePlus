@@ -9,18 +9,17 @@
 </p>
 
 <p>
-  <a href="https://vidpulse-web-ahmed.azurewebsites.net"><img src="https://img.shields.io/badge/Live_Demo-Azure_($0%2Fmo)-0078D4?style=for-the-badge&logo=microsoftazure&logoColor=white" alt="Live Demo on Azure ($0/mo)" /></a>
-  <a href="https://github.com/ahmed-Basal/VidePlus/releases/latest/download/VidPulse-Android.apk"><img src="https://img.shields.io/badge/Android_APK-Download_Free-3DDC84?style=for-the-badge&logo=android&logoColor=black" alt="Download Android APK" /></a>
-  <a href="https://dotnet.microsoft.com/"><img src="https://img.shields.io/badge/.NET-10.0-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt=".NET 10" /></a>
-  <a href="https://nextjs.org/"><img src="https://img.shields.io/badge/Next.js-15.5-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js 15" /></a>
-  <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-19.1-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React 19" /></a>
-  <a href="https://learn.microsoft.com/ef/core/"><img src="https://img.shields.io/badge/Azure_SQL-EF_Core_10-CC292B?style=for-the-badge&logo=microsoftsqlserver&logoColor=white" alt="Azure SQL EF Core 10" /></a>
-  <a href="https://www.brevo.com/"><img src="https://img.shields.io/badge/Brevo-REST_API_v3-0B996E?style=for-the-badge" alt="Brevo REST API v3" /></a>
-  <a href="https://ffmpeg.org/"><img src="https://img.shields.io/badge/Streaming-HLS_%2B_HTTP_206-10B981?style=for-the-badge&logo=ffmpeg&logoColor=white" alt="HLS and HTTP 206" /></a>
-  <img src="https://img.shields.io/badge/xUnit-14%2F14_Passing-2EAD33?style=for-the-badge&logo=xunit&logoColor=white" alt="14 xUnit Tests Passing" />
-  <img src="https://img.shields.io/badge/Playwright_E2E-8%2F8_Passing-2EAD33?style=for-the-badge&logo=playwright&logoColor=white" alt="Playwright E2E 8 Tests" />
-  <a href="https://github.com/ahmed-Basal/VidePlus/commits"><img src="https://img.shields.io/github/last-commit/ahmed-Basal/VidePlus?style=for-the-badge" alt="Last commit" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-F59E0B?style=for-the-badge" alt="MIT License" /></a>
+  <a href="https://vidpulse-web-ahmed.azurewebsites.net"><img src="docs/assets/badges/live-demo.svg" alt="Live Demo on Azure ($0/mo)" /></a>
+  <a href="https://github.com/ahmed-Basal/VidePlus/releases/latest/download/VidPulse-Android.apk"><img src="docs/assets/badges/android-apk.svg" alt="Download Android APK" /></a>
+  <a href="https://dotnet.microsoft.com/"><img src="docs/assets/badges/dotnet.svg" alt=".NET 10" /></a>
+  <a href="https://nextjs.org/"><img src="docs/assets/badges/nextjs.svg" alt="Next.js 15" /></a>
+  <a href="mobile/README.md"><img src="docs/assets/badges/mobile-expo.svg" alt="Mobile Expo + Redux" /></a>
+  <a href="https://learn.microsoft.com/ef/core/"><img src="docs/assets/badges/azure-sql.svg" alt="Azure SQL EF Core 10" /></a>
+  <a href="#configuring-email-delivery-on-azure-gmail-smtp--free-or-brevo-rest-api-v3"><img src="docs/assets/badges/email.svg" alt="Email Gmail SMTP + Brevo" /></a>
+  <a href="https://ffmpeg.org/"><img src="docs/assets/badges/streaming.svg" alt="HLS and HTTP 206" /></a>
+  <img src="docs/assets/badges/xunit.svg" alt="15/15 xUnit Tests Passing" />
+  <img src="docs/assets/badges/playwright.svg" alt="8/8 Playwright E2E Passing" />
+  <a href="LICENSE"><img src="docs/assets/badges/license.svg" alt="MIT License" /></a>
 </p>
 
 <p>
@@ -409,7 +408,7 @@ Scan the QR code with **Expo Go** on Android or iOS. Powered by **Redux Toolkit 
 
 | Suite | Command | Coverage |
 | :--- | :--- | :--- |
-| **Backend (`xUnit`)** | `dotnet test backend/VidPulse.slnx -c Release` | **14/14 passing** — Vertical slice architecture enforcement, HMAC-SHA512 JWTs, single-use SSE tickets &amp; live push, Gmail SMTP + Brevo REST API v3 email dispatch &amp; DryRun behavior, `NotificationDto` formatting, magic-byte upload validation, Watch History &amp; Playlists |
+| **Backend (`xUnit`)** | `dotnet test backend/VidPulse.slnx -c Release` | **15/15 passing** — Vertical slice architecture enforcement, HMAC-SHA512 JWTs, single-use SSE tickets &amp; live push, Gmail SMTP + Brevo REST API v3 email dispatch &amp; DI resolution, `NotificationDto` formatting, magic-byte upload validation, Watch History &amp; Playlists |
 | **End-to-End (`Playwright` — Local)** | `cd frontend && npx playwright test` | **8/8 passing** — Hybrid auth persistence, live SSE indicator, Subscriptions feed, DB Watch History, Watch Later &amp; Playlists CRUD, video upload + streaming, `429` rate limiting + `400` spoofed upload + Forgot Password UI, mobile `375x812` layout, and **full 4-Role RBAC matrix (Guest, Creator, Moderator, Admin)** |
 | **End-to-End (`Playwright` — Live Azure)** | `cd frontend && $env:E2E_BASE_URL="https://vidpulse-web-ahmed.azurewebsites.net"; $env:E2E_API_URL="https://vidpulse-ahmed.azurewebsites.net"; npx playwright test` | Runs the full 8-test Playwright suite directly against the live Azure production deployment |
 
