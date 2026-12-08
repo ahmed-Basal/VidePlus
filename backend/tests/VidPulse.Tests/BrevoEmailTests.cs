@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Mail;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using VidPulse.Api.Infrastructure.Email;
@@ -145,5 +146,23 @@ public class BrevoEmailTests
         Assert.Equal("target@gmail.com", captured.To[0].Address);
         Assert.True(captured.IsBodyHtml);
         Assert.Contains("verify-email?userId=1&amp;token=abc", captured.Body);
+    }
+
+    [Fact]
+    public void EmailService_ShouldResolveCleanlyFromAspNetCoreDI()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddHttpClient(BrevoEmailService.HttpClientName);
+        services.Configure<BrevoSettings>(_ => { });
+        services.Configure<GmailSmtpSettings>(_ => { });
+        services.AddScoped<IEmailService, BrevoEmailService>();
+
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var emailService = scope.ServiceProvider.GetRequiredService<IEmailService>();
+
+        Assert.NotNull(emailService);
+        Assert.Equal("DryRun", emailService.ActiveProvider);
     }
 }

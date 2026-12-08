@@ -55,6 +55,16 @@ public sealed class BrevoEmailService : IEmailService
     private readonly ILogger<BrevoEmailService> _logger;
     private readonly Func<GmailSmtpSettings, MailMessage, CancellationToken, Task>? _smtpSender;
 
+    [ActivatorUtilitiesConstructor]
+    public BrevoEmailService(
+        IHttpClientFactory httpClientFactory,
+        IOptionsMonitor<BrevoSettings> settingsMonitor,
+        IOptionsMonitor<GmailSmtpSettings> gmailMonitor,
+        ILogger<BrevoEmailService> logger)
+        : this(httpClientFactory, settingsMonitor, logger, gmailMonitor, null)
+    {
+    }
+
     public BrevoEmailService(
         IHttpClientFactory httpClientFactory,
         IOptionsMonitor<BrevoSettings> settingsMonitor,
