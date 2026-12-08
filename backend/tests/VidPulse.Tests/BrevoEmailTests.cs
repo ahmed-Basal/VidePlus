@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Mail;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -103,5 +104,46 @@ public class BrevoEmailTests
         Assert.Equal("New video from Johan Gaming", dto.Title);
         Assert.Equal("/watch/9", dto.LinkUrl);
         Assert.Equal(now, dto.CreatedAt);
+    }
+
+    [Fact]
+    public async Task EmailService_ShouldUseGmailSmtpWhenConfigured()
+    {
+        MailMessage? captured = null;
+        var client = new HttpClient(new StubHttpMessageHandler(_ => throw new InvalidOperationException("Brevo should not be called when Gmail SMTP is active")));
+        var gmail = new GmailSmtpSettings
+        {
+            Username = "demo.sender@gmail.com",
+            AppPassword = "abcd efgh ijkl mnop",
+            SenderName = "VidPulse"
+        };
+
+        var service = new BrevoEmailService(
+            new StubHttpClientFactory(client),
+            new StaticOptionsMonitor<BrevoSettings>(new BrevoSettings { ApiKey = "" }),
+            NullLogger<BrevoEmailService>.Instance,
+            new StaticOptionsMonitor<GmailSmtpSettings>(gmail),
+            (_, msg, _) =>
+            {
+                captured = new MailMessage(msg.From!, msg.To[0])
+                {
+                    Subject = msg.Subject,
+                    Body = msg.Body,
+                    IsBodyHtml = msg.IsBodyHtml
+                };
+                return Task.CompletedTask;
+            });
+
+        Assert.True(service.IsConfigured);
+        Assert.Equal("GmailSMTP", service.ActiveProvider);
+
+        var result = await service.SendWelcomeAndVerificationAsync("target@gmail.com", "Ahmed", "https://vidpulse-web-ahmed.azurewebsites.net/verify-email?userId=1&token=abc");
+        Assert.True(result.Sent);
+        Assert.Equal("GmailSMTP", result.Mode);
+        Assert.NotNull(captured);
+        Assert.Equal("demo.sender@gmail.com", captured!.From!.Address);
+        Assert.Equal("target@gmail.com", captured.To[0].Address);
+        Assert.True(captured.IsBodyHtml);
+        Assert.Contains("verify-email?userId=1&amp;token=abc", captured.Body);
     }
 }

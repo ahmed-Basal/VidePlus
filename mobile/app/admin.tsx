@@ -178,7 +178,7 @@ export default function AdminConsoleScreen() {
                   ? 'Users & RBAC'
                   : t === 'categories'
                     ? 'Categories'
-                    : 'Brevo Email'}
+                    : 'Email Test'}
               </Text>
             </TouchableOpacity>
           );
@@ -350,7 +350,7 @@ export default function AdminConsoleScreen() {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Mail size={18} color={theme.primaryBright} />
               <Text style={[styles.userName, { color: theme.text }]}>
-                Brevo REST API v3 Test Email
+                Email Delivery Test (Gmail SMTP / Brevo)
               </Text>
             </View>
             <TextInput

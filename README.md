@@ -17,8 +17,8 @@
   <a href="https://learn.microsoft.com/ef/core/"><img src="https://img.shields.io/badge/Azure_SQL-EF_Core_10-CC292B?style=for-the-badge&logo=microsoftsqlserver&logoColor=white" alt="Azure SQL EF Core 10" /></a>
   <a href="https://www.brevo.com/"><img src="https://img.shields.io/badge/Brevo-REST_API_v3-0B996E?style=for-the-badge" alt="Brevo REST API v3" /></a>
   <a href="https://ffmpeg.org/"><img src="https://img.shields.io/badge/Streaming-HLS_%2B_HTTP_206-10B981?style=for-the-badge&logo=ffmpeg&logoColor=white" alt="HLS and HTTP 206" /></a>
-  <img src="https://img.shields.io/badge/xUnit-13%2F13_Passing-2EAD33?style=for-the-badge&logo=xunit&logoColor=white" alt="13 xUnit Tests Passing" />
-  <img src="https://img.shields.io/badge/Playwright_E2E-7%2F7_Passing-2EAD33?style=for-the-badge&logo=playwright&logoColor=white" alt="Playwright E2E 7 Tests" />
+  <img src="https://img.shields.io/badge/xUnit-14%2F14_Passing-2EAD33?style=for-the-badge&logo=xunit&logoColor=white" alt="14 xUnit Tests Passing" />
+  <img src="https://img.shields.io/badge/Playwright_E2E-8%2F8_Passing-2EAD33?style=for-the-badge&logo=playwright&logoColor=white" alt="Playwright E2E 8 Tests" />
   <a href="https://github.com/ahmed-Basal/VidePlus/commits"><img src="https://img.shields.io/github/last-commit/ahmed-Basal/VidePlus?style=for-the-badge" alt="Last commit" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-F59E0B?style=for-the-badge" alt="MIT License" /></a>
 </p>
@@ -53,13 +53,16 @@ VidPulse is deployed end-to-end on **Microsoft Azure** using a **$0/month** free
 
 > **Cold-Start Note:** Because this live demo runs strictly at **$0/month** (`alwaysOn: false` on `F1 Free` + SQL Serverless `AutoPause`), the very first request after an idle period may take **15–35 seconds** while the App Service and Azure SQL resume. Subsequent requests respond immediately.
 
-### Demo Accounts (Quick-Fill Available on `/login`)
+### Demo Accounts & Passwords (1-Tap Quick-Fill & Quick Login on Web & Mobile)
 
-| Role | Email | Password | Capabilities |
-| :--- | :--- | :--- | :--- |
-| **Admin** | `adminexample@gmail.com` | `password123` | Full RBAC console, user roles, categories, Brevo test email, Creator Studio |
-| **Creator (`User`)** | `johan@gmail.com` | `johan123` | Upload videos to Azure Blob, Studio analytics, comments, playlists, watch history, SSE |
-| **Moderator** | `mary@gmail.com` | `Mary@123` | Comment moderation + Creator Studio |
+| Role | Username | Email | Password | Capabilities |
+| :--- | :--- | :--- | :--- | :--- |
+| **Admin** | `admin` | `adminexample@gmail.com` | `password123` | Full RBAC console (`/admin`), user roles, categories CRUD, email delivery test, delete any comment/video, Creator Studio |
+| **Creator (`User`)** | `johan` | `johan@gmail.com` | `johan123` | Upload videos to Azure Blob, Studio analytics, comments, playlists, watch history, live SSE notifications |
+| **Moderator** | `mary` | `mary@gmail.com` | `Mary@123` | Comment moderation (delete any user's comment) + Creator Studio (blocked from `/admin`) |
+| **Guest** | — | *(no login)* | — | Browse Home Feed, search, filter, watch & stream videos (blocked `401` on all mutations & private routes) |
+
+> On both **Web (`/login`)** and **Android Mobile (`Sign In`)**, every demo role card displays its credentials — tap a card to auto-fill email & password, or tap **Quick Login** to sign in with 1 tap.
 
 ---
 
@@ -112,9 +115,18 @@ Every push to `master` runs [`.github/workflows/deploy-azure.yml`](.github/workf
 1. **`deploy-backend`**: Restores .NET 10, runs all **13 xUnit tests**, publishes `VidPulse.Api`, and deploys to `vidpulse-ahmed`.
 2. **`deploy-frontend`**: Installs Node 22 dependencies, exports the static Next.js 15 build (`NEXT_PUBLIC_API_URL=https://vidpulse-ahmed.azurewebsites.net`), bundles `server.mjs` + `out/`, and deploys to `vidpulse-web-ahmed`.
 
-### Configuring Brevo Secrets in Azure Key Vault
+### Configuring Email Delivery on Azure (Gmail SMTP — Free, or Brevo REST API v3)
 
-To activate live Brevo email delivery on your deployment (outside Dry-Run mode):
+#### Option 1 — Gmail SMTP with Google App Password (Recommended & Free)
+Enable **2-Step Verification** on your Google Account, create a 16-character **App Password** (`Google Account → Security → App passwords`), then store it securely in **Azure Key Vault** (never in git):
+
+```powershell
+az keyvault secret set --vault-name kv-vidpulse-as26 --name "GmailSmtp--AppPassword" --value "<YOUR_16_CHAR_GMAIL_APP_PASSWORD>"
+az webapp config appsettings set --name vidpulse-ahmed --resource-group vidpulse-rg --settings GmailSmtp__Username="<YOUR_GMAIL@gmail.com>" GmailSmtp__SenderEmail="<YOUR_GMAIL@gmail.com>" GmailSmtp__SenderName="VidPulse"
+az webapp restart --name vidpulse-ahmed --resource-group vidpulse-rg
+```
+
+#### Option 2 — Brevo REST API v3 (Automatic Fallback if Gmail SMTP is not set)
 
 ```powershell
 az keyvault secret set --vault-name kv-vidpulse-as26 --name "Brevo--ApiKey" --value "<YOUR_BREVO_V3_API_KEY>"
@@ -122,7 +134,7 @@ az webapp config appsettings set --name vidpulse-ahmed --resource-group vidpulse
 az webapp restart --name vidpulse-ahmed --resource-group vidpulse-rg
 ```
 
-Then verify live delivery with an Admin token via `POST /api/admin/email/test` (`{"toEmail":"you@example.com"}`) or inspect `GET /health` (`"emailConfigured": true`).
+Verify live delivery with an Admin token via `POST /api/admin/email/test` (`{"toEmail":"you@example.com"}`) or inspect `GET /health` (`"emailProvider": "GmailSMTP"`, `"emailConfigured": true`).
 
 ---
 
@@ -182,6 +194,39 @@ Then verify live delivery with an Admin token via `POST /api/admin/email/test` (
       <sub>Zero horizontal overflow, collapsible drawer &amp; mobile search</sub>
       <br /><br />
       <img src="docs/screenshots/mobile-home.png" alt="VidPulse Mobile View" width="260" />
+    </td>
+  </tr>
+</table>
+
+### Mobile Native App Visual Tour (React Native + Expo + Redux Toolkit)
+
+Download the free standalone Android APK directly: [**Download VidPulse-Android.apk**](https://github.com/ahmed-Basal/VidePlus/releases/latest/download/VidPulse-Android.apk)
+
+<table>
+  <tr>
+    <td width="25%" align="center">
+      <strong>Home Feed &amp; Mini-Player</strong><br />
+      <sub>Redux RTK Query feed, live SSE bell &amp; docked Mini-Player</sub>
+      <br /><br />
+      <img src="docs/screenshots/mobile-app-home.png" alt="VidPulse Mobile Home Feed" width="210" />
+    </td>
+    <td width="25%" align="center">
+      <strong>1-Tap Demo Sign In</strong><br />
+      <sub>Auto-fill &amp; Quick Login for Admin, Creator &amp; Moderator</sub>
+      <br /><br />
+      <img src="docs/screenshots/mobile-app-login.png" alt="VidPulse Mobile Demo Quick-Fill Login" width="210" />
+    </td>
+    <td width="25%" align="center">
+      <strong>Native Watch Player</strong><br />
+      <sub>expo-video HLS/HTTP 206, ±10s seek, speed &amp; optimistic likes</sub>
+      <br /><br />
+      <img src="docs/screenshots/mobile-app-watch.png" alt="VidPulse Mobile Watch Player" width="210" />
+    </td>
+    <td width="25%" align="center">
+      <strong>Creator Studio</strong><br />
+      <sub>Live SQL analytics, video management &amp; gallery upload</sub>
+      <br /><br />
+      <img src="docs/screenshots/mobile-app-studio.png" alt="VidPulse Mobile Creator Studio" width="210" />
     </td>
   </tr>
 </table>
@@ -364,9 +409,9 @@ Scan the QR code with **Expo Go** on Android or iOS. Powered by **Redux Toolkit 
 
 | Suite | Command | Coverage |
 | :--- | :--- | :--- |
-| **Backend (`xUnit`)** | `dotnet test backend/VidPulse.slnx -c Release` | **13/13 passing** — Vertical slice architecture enforcement, HMAC-SHA512 JWTs, single-use SSE tickets &amp; live push, Brevo REST API v3 payload/messageId &amp; DryRun behavior, `NotificationDto` formatting, magic-byte upload validation, Watch History &amp; Playlists |
-| **End-to-End (`Playwright` — Local)** | `cd frontend && npx playwright test` | **7/7 passing** — Hybrid auth persistence, live SSE indicator, Subscriptions feed, DB Watch History, Watch Later &amp; Playlists CRUD, video upload + streaming, `429` rate limiting + `400` spoofed upload + Forgot Password UI, mobile `375x812` layout |
-| **End-to-End (`Playwright` — Live Azure)** | `cd frontend && $env:E2E_BASE_URL="https://vidpulse-web-ahmed.azurewebsites.net"; $env:E2E_API_URL="https://vidpulse-ahmed.azurewebsites.net"; npx playwright test` | Runs the full 7-test Playwright suite directly against the live Azure production deployment |
+| **Backend (`xUnit`)** | `dotnet test backend/VidPulse.slnx -c Release` | **14/14 passing** — Vertical slice architecture enforcement, HMAC-SHA512 JWTs, single-use SSE tickets &amp; live push, Gmail SMTP + Brevo REST API v3 email dispatch &amp; DryRun behavior, `NotificationDto` formatting, magic-byte upload validation, Watch History &amp; Playlists |
+| **End-to-End (`Playwright` — Local)** | `cd frontend && npx playwright test` | **8/8 passing** — Hybrid auth persistence, live SSE indicator, Subscriptions feed, DB Watch History, Watch Later &amp; Playlists CRUD, video upload + streaming, `429` rate limiting + `400` spoofed upload + Forgot Password UI, mobile `375x812` layout, and **full 4-Role RBAC matrix (Guest, Creator, Moderator, Admin)** |
+| **End-to-End (`Playwright` — Live Azure)** | `cd frontend && $env:E2E_BASE_URL="https://vidpulse-web-ahmed.azurewebsites.net"; $env:E2E_API_URL="https://vidpulse-ahmed.azurewebsites.net"; npx playwright test` | Runs the full 8-test Playwright suite directly against the live Azure production deployment |
 
 ---
 

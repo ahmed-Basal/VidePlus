@@ -55,6 +55,11 @@ export default function LoginPage() {
     setValue("password", password, { shouldValidate: true });
   };
 
+  const quickLogin = async (identifier: string, password: string) => {
+    quickFill(identifier, password);
+    await onSubmit({ identifier, password });
+  };
+
   return (
     <div className="mx-auto flex max-w-md flex-col justify-center px-4 py-14">
       <div className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-6 sm:p-8 shadow-2xl">
@@ -128,28 +133,59 @@ export default function LoginPage() {
           </button>
         </form>
 
-        {/* Demo quick-fill */}
+        {/* Demo quick-fill & 1-tap login */}
         <div className="mt-6 border-t border-zinc-800 pt-4">
-          <p className="mb-2 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-            Demo Accounts Quick-Fill
+          <p className="mb-2.5 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+            Demo Accounts (Auto-Fill or 1-Tap Quick Login)
           </p>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => quickFill("adminexample@gmail.com", "password123")}
-              className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-left text-xs hover:border-amber-500/50 transition"
-            >
-              <span className="block font-semibold text-amber-300">Admin</span>
-              <span className="text-[11px] text-zinc-500">adminexample@gmail.com</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => quickFill("johan@gmail.com", "johan123")}
-              className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-left text-xs hover:border-red-500/50 transition"
-            >
-              <span className="block font-semibold text-zinc-200">Creator</span>
-              <span className="text-[11px] text-zinc-500">johan@gmail.com</span>
-            </button>
+          <div className="space-y-2">
+            {[
+              {
+                role: "Admin",
+                email: "adminexample@gmail.com",
+                pass: "password123",
+                color: "text-amber-300",
+                border: "hover:border-amber-500/50",
+              },
+              {
+                role: "Creator",
+                email: "johan@gmail.com",
+                pass: "johan123",
+                color: "text-red-300",
+                border: "hover:border-red-500/50",
+              },
+              {
+                role: "Moderator",
+                email: "mary@gmail.com",
+                pass: "Mary@123",
+                color: "text-sky-300",
+                border: "hover:border-sky-500/50",
+              },
+            ].map((acc) => (
+              <div
+                key={acc.email}
+                className={`flex items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs transition ${acc.border}`}
+              >
+                <button
+                  type="button"
+                  onClick={() => quickFill(acc.email, acc.pass)}
+                  className="flex-1 text-left"
+                >
+                  <span className={`block font-semibold ${acc.color}`}>{acc.role}</span>
+                  <span className="text-[11px] text-zinc-400">
+                    {acc.email} &bull; <span className="text-zinc-500">{acc.pass}</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={() => quickLogin(acc.email, acc.pass)}
+                  className="shrink-0 rounded-md bg-zinc-800 px-2.5 py-1 text-[11px] font-semibold text-zinc-100 hover:bg-red-600 transition disabled:opacity-50"
+                >
+                  Quick Login
+                </button>
+              </div>
+            ))}
           </div>
         </div>
 

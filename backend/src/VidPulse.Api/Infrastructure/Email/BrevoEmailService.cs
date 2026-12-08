@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Net.Mail;
 using System.Text.Json;
 using System.Threading.Channels;
 using Microsoft.Extensions.Options;
@@ -14,11 +15,22 @@ public sealed class BrevoSettings
     public string ApiBaseUrl { get; set; } = "https://api.brevo.com/v3";
 }
 
+public sealed class GmailSmtpSettings
+{
+    public string Host { get; set; } = "smtp.gmail.com";
+    public int Port { get; set; } = 587;
+    public string Username { get; set; } = string.Empty;
+    public string AppPassword { get; set; } = string.Empty;
+    public string SenderEmail { get; set; } = string.Empty;
+    public string SenderName { get; set; } = "VidPulse";
+}
+
 public sealed record EmailSendResult(bool Sent, string Mode, string? MessageId = null, string? Error = null);
 
 public interface IEmailService
 {
     bool IsConfigured { get; }
+    string ActiveProvider { get; }
     Task<EmailSendResult> SendWelcomeAndVerificationAsync(string toEmail, string toName, string verificationUrl, CancellationToken ct = default);
     Task<EmailSendResult> SendPasswordResetAsync(string toEmail, string toName, string resetUrl, CancellationToken ct = default);
     Task<EmailSendResult> SendNotificationAsync(
@@ -39,21 +51,45 @@ public sealed class BrevoEmailService : IEmailService
 
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly IOptionsMonitor<BrevoSettings> _settingsMonitor;
+    private readonly IOptionsMonitor<GmailSmtpSettings>? _gmailMonitor;
     private readonly ILogger<BrevoEmailService> _logger;
+    private readonly Func<GmailSmtpSettings, MailMessage, CancellationToken, Task>? _smtpSender;
 
     public BrevoEmailService(
         IHttpClientFactory httpClientFactory,
         IOptionsMonitor<BrevoSettings> settingsMonitor,
-        ILogger<BrevoEmailService> logger)
+        ILogger<BrevoEmailService> logger,
+        IOptionsMonitor<GmailSmtpSettings>? gmailMonitor = null,
+        Func<GmailSmtpSettings, MailMessage, CancellationToken, Task>? smtpSender = null)
     {
         _httpClientFactory = httpClientFactory;
         _settingsMonitor = settingsMonitor;
+        _gmailMonitor = gmailMonitor;
         _logger = logger;
+        _smtpSender = smtpSender;
     }
 
-    public bool IsConfigured =>
+    private bool IsGmailConfigured
+    {
+        get
+        {
+            var g = _gmailMonitor?.CurrentValue;
+            return g is not null &&
+                   !string.IsNullOrWhiteSpace(g.Username) &&
+                   !string.IsNullOrWhiteSpace(g.AppPassword);
+        }
+    }
+
+    private bool IsBrevoConfigured =>
         !string.IsNullOrWhiteSpace(_settingsMonitor.CurrentValue.ApiKey) &&
         !string.IsNullOrWhiteSpace(_settingsMonitor.CurrentValue.SenderEmail);
+
+    public bool IsConfigured => IsGmailConfigured || IsBrevoConfigured;
+
+    public string ActiveProvider =>
+        IsGmailConfigured ? "GmailSMTP" :
+        IsBrevoConfigured ? "Brevo" :
+        "DryRun";
 
     public Task<EmailSendResult> SendWelcomeAndVerificationAsync(
         string toEmail,
@@ -143,11 +179,16 @@ public sealed class BrevoEmailService : IEmailService
             return new EmailSendResult(false, "Skipped", Error: "Recipient email is empty.");
         }
 
+        if (IsGmailConfigured)
+        {
+            return await SendViaGmailSmtpAsync(toEmail, toName, subject, htmlContent, ct);
+        }
+
         var settings = _settingsMonitor.CurrentValue;
         if (string.IsNullOrWhiteSpace(settings.ApiKey))
         {
-            _logger.LogInformation("[Brevo Dry-Run] Would send '{Subject}' to {Recipient}", subject, toEmail);
-            return new EmailSendResult(false, "DryRun", Error: "Brevo:ApiKey is not configured.");
+            _logger.LogInformation("[Email Dry-Run] Would send '{Subject}' to {Recipient}", subject, toEmail);
+            return new EmailSendResult(false, "DryRun", Error: "Neither GmailSmtp nor Brevo:ApiKey is configured.");
         }
 
         try
@@ -196,6 +237,57 @@ public sealed class BrevoEmailService : IEmailService
         {
             _logger.LogError(ex, "Failed sending Brevo email '{Subject}' to {Recipient}", subject, toEmail);
             return new EmailSendResult(false, "Brevo", Error: ex.Message);
+        }
+    }
+
+    private async Task<EmailSendResult> SendViaGmailSmtpAsync(
+        string toEmail,
+        string toName,
+        string subject,
+        string htmlContent,
+        CancellationToken ct)
+    {
+        var gmail = _gmailMonitor!.CurrentValue;
+        var senderEmail = string.IsNullOrWhiteSpace(gmail.SenderEmail) ? gmail.Username.Trim() : gmail.SenderEmail.Trim();
+        var senderName = string.IsNullOrWhiteSpace(gmail.SenderName) ? "VidPulse" : gmail.SenderName.Trim();
+        var cleanAppPassword = gmail.AppPassword.Replace(" ", string.Empty).Trim();
+
+        try
+        {
+            using var msg = new MailMessage
+            {
+                From = new MailAddress(senderEmail, senderName),
+                Subject = subject,
+                Body = htmlContent,
+                IsBodyHtml = true
+            };
+            msg.To.Add(new MailAddress(toEmail.Trim(), string.IsNullOrWhiteSpace(toName) ? toEmail.Trim() : toName.Trim()));
+
+            if (_smtpSender is not null)
+            {
+                await _smtpSender(gmail, msg, ct);
+            }
+            else
+            {
+                using var smtp = new SmtpClient(gmail.Host, gmail.Port)
+                {
+                    EnableSsl = true,
+                    DeliveryMethod = SmtpDeliveryMethod.Network,
+                    UseDefaultCredentials = false,
+                    Credentials = new NetworkCredential(gmail.Username.Trim(), cleanAppPassword),
+                    Timeout = 15_000
+                };
+                await smtp.SendMailAsync(msg, ct);
+            }
+
+            var messageId = $"<gmail-{Guid.NewGuid():N}@vidpulse>";
+            _logger.LogInformation("Gmail SMTP email '{Subject}' sent to {Recipient} (messageId={MessageId})", subject, toEmail, messageId);
+            return new EmailSendResult(true, "GmailSMTP", MessageId: messageId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed sending Gmail SMTP email '{Subject}' to {Recipient}", subject, toEmail);
+            return new EmailSendResult(false, "GmailSMTP", Error: ex.Message);
         }
     }
 

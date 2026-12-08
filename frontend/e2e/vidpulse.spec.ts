@@ -267,4 +267,90 @@ test.describe("VidPulse End-to-End Verification", () => {
     }
     assertClean();
   });
+
+  test("8. Full 4-Role RBAC & UI Matrix (Guest, Creator, Moderator, Admin)", async ({ page }) => {
+    const assertClean = attachRuntimeMonitors(page);
+
+    // A) GUEST ROLE: public feed & watch work, protected endpoints return 401
+    await page.goto("/");
+    await expect(page.getByRole("link", { name: /VidPulse/i }).first()).toBeVisible();
+    for (const protectedPath of ["/api/auth/me", "/api/history", "/api/playlists", "/api/admin/users"]) {
+      const res = await page.request.get(`${API_BASE}${protectedPath}`);
+      expect(res.status(), `Guest must get 401 on ${protectedPath}`).toBe(401);
+    }
+    const guestComment = await page.request.post(`${API_BASE}/api/videos/1/comments`, {
+      data: { content: "guest blocked" },
+    });
+    expect(guestComment.status()).toBe(401);
+
+    // B) CREATOR (User) ROLE: can post comment & open /studio, blocked from /api/admin (403)
+    const creatorToken = await getApiAccessToken(page, "johan@gmail.com", "johan123");
+    const creatorAdminAttempt = await page.request.get(`${API_BASE}/api/admin/users`, {
+      headers: { Authorization: `Bearer ${creatorToken}` },
+    });
+    expect(creatorAdminAttempt.status()).toBe(403);
+
+    const createdCommentRes = await page.request.post(`${API_BASE}/api/videos/1/comments`, {
+      headers: { Authorization: `Bearer ${creatorToken}` },
+      data: { content: "RBAC E2E moderation test comment" },
+    });
+    expect(createdCommentRes.status()).toBe(201);
+    const createdComment = await createdCommentRes.json();
+    expect(createdComment.id).toBeGreaterThan(0);
+
+    // C) MODERATOR ROLE (mary@gmail.com): UI login via Moderator Quick-Fill, blocked from /api/admin (403), CAN delete Creator's comment (200)
+    await page.goto("/login");
+    await page.getByRole("button", { name: /Moderator/i }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page.getByLabel("Notifications")).toBeVisible({ timeout: 25_000 });
+
+    const modToken = await getApiAccessToken(page, "mary@gmail.com", "Mary@123");
+    const modAdminAttempt = await page.request.get(`${API_BASE}/api/admin/users`, {
+      headers: { Authorization: `Bearer ${modToken}` },
+    });
+    expect(modAdminAttempt.status()).toBe(403);
+
+    const modDeleteComment = await page.request.delete(`${API_BASE}/api/comments/${createdComment.id}`, {
+      headers: { Authorization: `Bearer ${modToken}` },
+    });
+    expect(modDeleteComment.status()).toBe(200);
+
+    await page.goto("/studio");
+    await expect(page.getByRole("heading", { name: /Creator Studio/i })).toBeVisible({ timeout: 20_000 });
+
+    // D) ADMIN ROLE (adminexample@gmail.com): UI access to /admin, users list, categories CRUD, and email test endpoint
+    await page.goto("/login");
+    await page.getByRole("button", { name: /Admin/i }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page.getByLabel("Notifications")).toBeVisible({ timeout: 25_000 });
+
+    await page.goto("/admin");
+    await expect(page.getByText(/adminexample@gmail.com/i)).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(/johan@gmail.com/i)).toBeVisible();
+    await expect(page.getByText(/mary@gmail.com/i)).toBeVisible();
+
+    const adminToken = await getApiAccessToken(page, "adminexample@gmail.com", "password123");
+    const catName = `E2E-Cat-${Date.now()}`;
+    const createCatRes = await page.request.post(`${API_BASE}/api/admin/categories`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+      data: { name: catName },
+    });
+    expect(createCatRes.status()).toBe(201);
+    const createdCat = await createCatRes.json();
+
+    const delCatRes = await page.request.delete(`${API_BASE}/api/admin/categories/${createdCat.id}`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(delCatRes.status()).toBe(200);
+
+    const emailTestRes = await page.request.post(`${API_BASE}/api/admin/email/test`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+      data: { toEmail: "adminexample@gmail.com" },
+    });
+    expect(emailTestRes.status()).toBe(200);
+    const emailPayload = await emailTestRes.json();
+    expect(typeof emailPayload.mode).toBe("string");
+
+    assertClean();
+  });
 });

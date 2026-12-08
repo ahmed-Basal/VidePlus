@@ -119,6 +119,7 @@ builder.Services.AddCors(options =>
 builder.Services.Configure<AzureBlobSettings>(builder.Configuration.GetSection("AzureBlobSettings"));
 builder.Services.Configure<CloudinarySettings>(builder.Configuration.GetSection("CloudinarySettings"));
 builder.Services.Configure<BrevoSettings>(builder.Configuration.GetSection("Brevo"));
+builder.Services.Configure<GmailSmtpSettings>(builder.Configuration.GetSection("GmailSmtp"));
 builder.Services.AddHttpClient(BrevoEmailService.HttpClientName, client =>
 {
     client.Timeout = TimeSpan.FromSeconds(15);
@@ -209,7 +210,7 @@ app.MapGet("/health", (IEmailService emailService, IConfiguration config) => Res
     architecture = "Feature-First Vertical Slice (.NET 10 Minimal APIs)",
     cloud = "Azure",
     sseEnabled = true,
-    emailProvider = "Brevo",
+    emailProvider = emailService.ActiveProvider,
     emailConfigured = emailService.IsConfigured,
     blobConfigured = !string.IsNullOrWhiteSpace(config["AzureBlobSettings:ServiceUri"]) ||
                      !string.IsNullOrWhiteSpace(config["AzureBlobSettings:ConnectionString"])

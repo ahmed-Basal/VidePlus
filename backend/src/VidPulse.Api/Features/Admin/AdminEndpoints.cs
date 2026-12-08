@@ -45,9 +45,9 @@ public sealed class AdminEndpoints : IEndpoint
         var res = await emailService.SendNotificationAsync(
             req.ToEmail.Trim(),
             "VidPulse Admin",
-            "VidPulse Brevo Test Email",
-            "Brevo Email Integration is Live!",
-            "This test email confirms that VidPulse on Azure is successfully delivering transactional emails via Brevo REST API v3.",
+            "VidPulse Email Delivery Test",
+            "VidPulse Email Integration is Live!",
+            $"This test email confirms that VidPulse on Azure is successfully delivering transactional emails via {emailService.ActiveProvider}.",
             frontendUrl,
             "Open VidPulse",
             ct);
