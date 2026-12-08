@@ -9,6 +9,7 @@ const REFRESH_FALLBACK_KEY = "vidpulse_rt_fallback";
 
 let inMemoryAccessToken: string | null = null;
 let inFlightRefresh: Promise<AuthResponse | null> | null = null;
+let sessionVersion = 0;
 
 export class ApiError extends Error {
   status: number;
@@ -40,6 +41,7 @@ export function getFallbackRefreshToken(): string | null {
 }
 
 export function setAuthSession(auth: AuthResponse): void {
+  sessionVersion += 1;
   inMemoryAccessToken = auth.accessToken || null;
   if (typeof window !== "undefined") {
     try {
@@ -56,6 +58,7 @@ export function setAuthSession(auth: AuthResponse): void {
 }
 
 export function clearAuthSession(): void {
+  sessionVersion += 1;
   inMemoryAccessToken = null;
   if (typeof window !== "undefined") {
     try {
@@ -85,6 +88,7 @@ export function normalizeAppRoute(url: string | null | undefined): string {
 export async function refreshAuthSession(): Promise<AuthResponse | null> {
   if (inFlightRefresh) return inFlightRefresh;
 
+  const startVersion = sessionVersion;
   inFlightRefresh = (async () => {
     try {
       const fallbackToken = getFallbackRefreshToken();
@@ -96,12 +100,18 @@ export async function refreshAuthSession(): Promise<AuthResponse | null> {
         cache: "no-store",
       });
 
+      if (sessionVersion !== startVersion) {
+        // A newer login or logout happened while this refresh was in-flight; never overwrite it
+        return null;
+      }
+
       if (!res.ok) {
         clearAuthSession();
         return null;
       }
 
       const data = (await res.json()) as AuthResponse;
+      if (sessionVersion !== startVersion) return null;
       setAuthSession(data);
       return data;
     } catch {

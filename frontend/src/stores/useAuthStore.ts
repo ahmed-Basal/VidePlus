@@ -3,9 +3,7 @@ import type { UserDto } from "@/lib/types";
 import {
   apiFetch,
   clearAuthSession,
-  getAccessToken,
   getFallbackRefreshToken,
-  refreshAuthSession,
 } from "@/lib/api";
 
 let authEpoch = 0;
@@ -28,20 +26,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   fetchMe: async () => {
     const startEpoch = authEpoch;
     try {
+      // apiFetch automatically handles 401 -> single-flight refresh -> retry
       const user = await apiFetch<UserDto>("/api/auth/me");
       if (startEpoch !== authEpoch) return get().user;
       set({ user, isLoading: false });
       return user;
     } catch {
-      if (startEpoch !== authEpoch) return get().user;
-      if (!getAccessToken()) {
-        const refreshed = await refreshAuthSession();
-        if (startEpoch !== authEpoch) return get().user;
-        if (refreshed?.user) {
-          set({ user: refreshed.user, isLoading: false });
-          return refreshed.user;
-        }
-      }
       if (startEpoch !== authEpoch) return get().user;
       set({ user: null, isLoading: false });
       return null;
