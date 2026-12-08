@@ -318,11 +318,17 @@ test.describe("VidPulse End-to-End Verification", () => {
     await page.goto("/studio");
     await expect(page.getByRole("heading", { name: /Creator Studio/i })).toBeVisible({ timeout: 20_000 });
 
+    // Verify Moderator sees RBAC guard on /admin UI, then Sign out cleanly
+    await page.goto("/admin");
+    await expect(page.getByRole("heading", { name: /Admin Access Required/i })).toBeVisible({ timeout: 20_000 });
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page.getByRole("link", { name: "Sign in" }).first()).toBeVisible({ timeout: 15_000 });
+
     // D) ADMIN ROLE (adminexample@gmail.com): UI access to /admin, users list, categories CRUD, and email test endpoint
     await page.goto("/login");
     await page.getByRole("button", { name: /Admin/i }).click();
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    await expect(page.getByLabel("Notifications")).toBeVisible({ timeout: 25_000 });
+    await expect(page.getByRole("link", { name: "Admin", exact: true }).first()).toBeVisible({ timeout: 25_000 });
 
     await page.goto("/admin");
     await expect(page.getByText(/adminexample@gmail.com/i)).toBeVisible({ timeout: 20_000 });
