@@ -22,6 +22,10 @@ describe('format utilities', () => {
   it('normalizes web notification routes to Expo Router paths', () => {
     expect(normalizeMobileRoute('/watch/123')).toBe('/watch/123');
     expect(normalizeMobileRoute('/watch?id=45')).toBe('/watch/45');
+    expect(normalizeMobileRoute('/channel/7')).toBe('/channel/7');
+    expect(normalizeMobileRoute('/channel?id=12')).toBe('/channel/12');
+    expect(normalizeMobileRoute('/@johan_creator')).toBe('/channel/%40johan_creator');
+    expect(normalizeMobileRoute('/settings')).toBe('/settings');
     expect(normalizeMobileRoute('/studio')).toBe('/(tabs)/studio');
     expect(normalizeMobileRoute('/studio/edit/9')).toBe('/studio/edit/9');
     expect(normalizeMobileRoute(null)).toBe('/(tabs)');

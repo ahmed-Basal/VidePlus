@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 export interface UploadMediaOptions {
   apiBaseUrl: string;
   kind: 'video' | 'image';
@@ -7,6 +9,28 @@ export interface UploadMediaOptions {
   accessToken: string | null;
   onProgress?: (percent: number) => void;
   onUnauthorizedRefresh?: () => Promise<string | null>;
+}
+
+async function buildUploadFormData(
+  fileUri: string,
+  fileName: string,
+  mimeType: string
+): Promise<FormData> {
+  const formData = new FormData();
+  if (Platform.OS === 'web') {
+    const response = await fetch(fileUri);
+    const blob = await response.blob();
+    const typedBlob =
+      blob.type || !mimeType ? blob : new Blob([blob], { type: mimeType });
+    formData.append('file', typedBlob, fileName);
+  } else {
+    formData.append('file', {
+      uri: fileUri,
+      name: fileName,
+      type: mimeType,
+    } as unknown as Blob);
+  }
+  return formData;
 }
 
 export function uploadMediaWithProgress({
@@ -23,13 +47,14 @@ export function uploadMediaWithProgress({
     const base = apiBaseUrl.replace(/\/$/, '');
     const url = `${base}/api/videos/upload?kind=${encodeURIComponent(kind)}`;
 
-    const send = (token: string | null, retried: boolean) => {
-      const formData = new FormData();
-      formData.append('file', {
-        uri: fileUri,
-        name: fileName,
-        type: mimeType,
-      } as unknown as Blob);
+    const send = async (token: string | null, retried: boolean) => {
+      let formData: FormData;
+      try {
+        formData = await buildUploadFormData(fileUri, fileName, mimeType);
+      } catch {
+        reject(new Error('Could not read selected file for upload.'));
+        return;
+      }
 
       const xhr = new XMLHttpRequest();
       xhr.open('POST', url, true);
@@ -39,7 +64,9 @@ export function uploadMediaWithProgress({
 
       xhr.upload.onprogress = (event) => {
         if (event.lengthComputable && event.total > 0) {
-          onProgress?.(Math.min(100, Math.round((event.loaded / event.total) * 100)));
+          onProgress?.(
+            Math.min(100, Math.round((event.loaded / event.total) * 100))
+          );
         }
       };
 
@@ -48,7 +75,7 @@ export function uploadMediaWithProgress({
           try {
             const newToken = await onUnauthorizedRefresh();
             if (newToken) {
-              send(newToken, true);
+              void send(newToken, true);
               return;
             }
           } catch {
@@ -76,10 +103,11 @@ export function uploadMediaWithProgress({
         reject(new Error(message));
       };
 
-      xhr.onerror = () => reject(new Error('Network error while uploading file.'));
+      xhr.onerror = () =>
+        reject(new Error('Network error while uploading file.'));
       xhr.send(formData);
     };
 
-    send(accessToken, false);
+    void send(accessToken, false);
   });
 }

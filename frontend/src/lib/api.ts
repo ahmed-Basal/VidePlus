@@ -82,6 +82,16 @@ export function normalizeAppRoute(url: string | null | undefined): string {
   if (watchMatch) return `/watch?id=${watchMatch[1]}`;
   const editMatch = url.match(/^\/studio\/edit\/(\d+)(?:\/)?$/);
   if (editMatch) return `/studio/edit?id=${editMatch[1]}`;
+  const chMatch = url.match(/^\/channel\/([^/]+)(?:\/)?$/);
+  if (chMatch) return `/channel?id=${encodeURIComponent(chMatch[1])}`;
+  const handleMatch = url.match(/^\/@([^/]+)(?:\/)?$/);
+  if (handleMatch) return `/channel?id=${encodeURIComponent("@" + handleMatch[1])}`;
+  const wsMatch = url.match(/^\/workspace\/(\d+)(?:\/)?$/);
+  if (wsMatch) return `/workspace?id=${wsMatch[1]}`;
+  const invMatch = url.match(/^\/invite\/([^/]+)(?:\/)?$/);
+  if (invMatch) return `/invite?token=${encodeURIComponent(invMatch[1])}`;
+  const certMatch = url.match(/^\/certificate\/([^/]+)(?:\/)?$/);
+  if (certMatch) return `/certificate?code=${encodeURIComponent(certMatch[1])}`;
   return url;
 }
 
@@ -189,17 +199,23 @@ export async function apiFetch<T>(
 export function uploadWithProgress(
   kind: "video" | "image",
   file: File,
-  onProgress: (percent: number) => void
-): Promise<{ url: string }> {
+  onProgress: (percent: number) => void,
+  options?: { workspaceId?: number }
+): Promise<{ url: string; fileSizeBytes?: number; isPrivate?: boolean }> {
   return new Promise((resolve, reject) => {
     const send = (token: string | null, retried: boolean) => {
       const formData = new FormData();
       formData.append("file", file);
 
+      const qs = new URLSearchParams({ kind });
+      if (options?.workspaceId && options.workspaceId > 0) {
+        qs.set("workspaceId", String(options.workspaceId));
+      }
+
       const xhr = new XMLHttpRequest();
       xhr.open(
         "POST",
-        resolveApiUrl(`/api/videos/upload?kind=${encodeURIComponent(kind)}`),
+        resolveApiUrl(`/api/videos/upload?${qs.toString()}`),
         true
       );
       xhr.withCredentials = true;
@@ -246,6 +262,35 @@ export function uploadWithProgress(
 
     send(getAccessToken(), false);
   });
+}
+
+export async function downloadAuthenticatedCsv(path: string, filename: string): Promise<void> {
+  const url = resolveApiUrl(path);
+  const execute = (token: string | null) => {
+    const headers = new Headers();
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    return fetch(url, { headers, credentials: "include" });
+  };
+
+  let res = await execute(getAccessToken());
+  if (res.status === 401) {
+    const refreshed = await refreshAuthSession();
+    if (refreshed?.accessToken) {
+      res = await execute(refreshed.accessToken);
+    }
+  }
+  if (!res.ok) {
+    throw new ApiError(`Failed to export CSV (${res.status})`, res.status);
+  }
+  const blob = await res.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = objectUrl;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(objectUrl);
 }
 
 export function formatViews(views: number): string {

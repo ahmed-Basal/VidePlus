@@ -66,6 +66,8 @@ public sealed class HlsTranscodingService : BackgroundService, IHlsTranscodeQueu
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        await RecoverStuckProcessingVideosAsync(stoppingToken);
+
         await foreach (var videoId in _queue.Reader.ReadAllAsync(stoppingToken))
         {
             try
@@ -80,6 +82,38 @@ public sealed class HlsTranscodingService : BackgroundService, IHlsTranscodeQueu
             {
                 _logger.LogError(ex, "Unhandled error transcoding video {VideoId} to HLS.", videoId);
             }
+        }
+    }
+
+    private async Task RecoverStuckProcessingVideosAsync(CancellationToken ct)
+    {
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var stuckIds = await db.Videos.AsNoTracking()
+                .Where(v => v.HlsStatus == "Processing")
+                .Select(v => v.Id)
+                .ToListAsync(ct);
+
+            if (stuckIds.Count == 0) return;
+
+            if (!_ffmpegAvailable.Value)
+            {
+                await db.Videos
+                    .Where(v => v.HlsStatus == "Processing")
+                    .ExecuteUpdateAsync(s => s.SetProperty(v => v.HlsStatus, "Direct"), ct);
+                return;
+            }
+
+            foreach (var id in stuckIds)
+            {
+                Enqueue(id);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not recover stuck HLS processing videos on startup.");
         }
     }
 
@@ -190,7 +224,7 @@ public sealed class HlsTranscodingService : BackgroundService, IHlsTranscodeQueu
     {
         var psi = new ProcessStartInfo("ffmpeg")
         {
-            RedirectStandardOutput = true,
+            RedirectStandardOutput = false,
             RedirectStandardError = true,
             UseShellExecute = false,
             CreateNoWindow = true
@@ -224,7 +258,21 @@ public sealed class HlsTranscodingService : BackgroundService, IHlsTranscodeQueu
         timeoutCts.CancelAfter(TimeSpan.FromMinutes(3));
 
         var stderrTask = proc.StandardError.ReadToEndAsync(timeoutCts.Token);
-        await proc.WaitForExitAsync(timeoutCts.Token);
+        try
+        {
+            await proc.WaitForExitAsync(timeoutCts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            try
+            {
+                if (!proc.HasExited) proc.Kill(entireProcessTree: true);
+            }
+            catch { /* ignore */ }
+            _logger.LogWarning("ffmpeg {Label} timed out or was canceled and terminated.", label);
+            return false;
+        }
+
         var stderr = await stderrTask;
 
         if (proc.ExitCode != 0)

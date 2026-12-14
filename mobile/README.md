@@ -5,7 +5,7 @@ Native iOS & Android companion app for **VidPulse**, built with **Expo Router**,
 ## Features
 - **Redux State Architecture**:
   - `authSlice` + `expo-secure-store` for JWT access/refresh tokens + single-flight `401` refresh rotation in `baseQuery.ts`.
-  - `playerSlice` + `PlayerContext` + floating YouTube-style `MiniPlayerBar` with double-tap `±10s` seek, `0.5x–2x` speed, fullscreen, and debounced watch history sync.
+  - `playerSlice` + `PlayerContext` + floating YouTube-style `MiniPlayerBar` with `±10s` seek buttons, `0.5x–2x` speed, fullscreen, HLS status polling, and debounced watch history sync.
   - `notificationsSlice` + `SseManager` (`react-native-sse`) with `AppState` foreground/background auto-reconnect and live toasts.
   - `uiSlice` (`redux-persist` + `AsyncStorage`) for Dark/Light theme, search history, and runtime **Backend Server Switcher** (Live Azure / Local Emulator / Custom LAN IP).
   - `vidpulseApi` (RTK Query) covering all 8 `.NET 10` backend vertical slices with optimistic updates for likes, subscriptions, and Watch Later.

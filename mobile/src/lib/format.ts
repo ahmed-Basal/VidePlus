@@ -31,6 +31,16 @@ export function normalizeMobileRoute(targetUrl: string | null | undefined): stri
     const id = editMatch[1] || editMatch[2];
     return `/studio/edit/${id}`;
   }
+  const channelMatch = clean.match(/^\/channel(?:\/([^/?#]+)|\?(?:id|handle)=([^&#]+))/i);
+  if (channelMatch) {
+    const target = decodeURIComponent(channelMatch[1] || channelMatch[2]);
+    return `/channel/${encodeURIComponent(target)}`;
+  }
+  const handleMatch = clean.match(/^\/(@[a-z0-9][a-z0-9._-]{2,29})$/i);
+  if (handleMatch) {
+    return `/channel/${encodeURIComponent(handleMatch[1])}`;
+  }
+  if (clean.startsWith('/settings')) return '/settings';
   if (clean.startsWith('/studio/upload')) return '/studio/upload';
   if (clean.startsWith('/studio')) return '/(tabs)/studio';
   if (clean.startsWith('/subscriptions')) return '/(tabs)/subscriptions';

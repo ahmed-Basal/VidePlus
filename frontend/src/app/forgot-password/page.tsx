@@ -38,7 +38,7 @@ export default function ForgotPasswordPage() {
           <div>
             <h1 className="text-xl font-bold text-white">Forgot password</h1>
             <p className="text-xs text-zinc-400">
-              We&apos;ll send a reset link via Brevo to your email
+              We&apos;ll send a password reset link to your email
             </p>
           </div>
         </div>

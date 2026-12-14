@@ -16,22 +16,34 @@ import {
   Plus,
   Search,
   Settings,
+  ThumbsDown,
   ThumbsUp,
   Trash2,
+  UploadCloud,
   Users,
 } from "lucide-react";
-import { apiFetch, formatRelativeDate, formatViews } from "@/lib/api";
+import {
+  apiFetch,
+  formatRelativeDate,
+  formatViews,
+  resolveApiUrl,
+  uploadWithProgress,
+} from "@/lib/api";
 import type {
   ChannelAnalyticsDto,
   ChannelProfileDto,
   ChannelVideosResponse,
 } from "@/lib/types";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useUiStore } from "@/stores/useUiStore";
 
 const channelSchema = z.object({
-  name: z.string().min(2, "Channel name must be at least 2 characters"),
+  name: z.string().min(2, "Channel name must be at least 2 characters").max(100),
+  handle: z.string().max(40).optional(),
   about: z.string().max(1000, "About section is too long"),
+  avatarUrl: z.string().max(500).optional(),
+  bannerUrl: z.string().max(500).optional(),
 });
 
 type ChannelFormValues = z.infer<typeof channelSchema>;
@@ -45,6 +57,17 @@ export default function StudioPage() {
   const [tab, setTab] = useState<"videos" | "analytics" | "channel">("videos");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<"newest" | "views" | "title">("newest");
+  const [page, setPage] = useState(1);
+  const [pendingDelete, setPendingDelete] = useState<{
+    id: number;
+    title: string;
+  } | null>(null);
+  const [avatarProgress, setAvatarProgress] = useState<number | null>(null);
+  const [bannerProgress, setBannerProgress] = useState<number | null>(null);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, sort]);
 
   const { data: channel } = useQuery({
     queryKey: ["channel", "me"],
@@ -52,12 +75,19 @@ export default function StudioPage() {
     enabled: !!user,
   });
 
-  const { data: videosData, isLoading: videosLoading } = useQuery({
-    queryKey: ["channel", "me", "videos", { search, sort }],
+  const {
+    data: videosData,
+    isLoading: videosLoading,
+    isError: videosError,
+    refetch: refetchVideos,
+  } = useQuery({
+    queryKey: ["channel", "me", "videos", { search, sort, page }],
     queryFn: () => {
       const qs = new URLSearchParams();
       if (search) qs.set("search", search);
       qs.set("sort", sort);
+      qs.set("page", String(page));
+      qs.set("pageSize", "10");
       return apiFetch<ChannelVideosResponse>(
         `/api/channels/me/videos?${qs.toString()}`
       );
@@ -65,7 +95,12 @@ export default function StudioPage() {
     enabled: !!user && tab === "videos",
   });
 
-  const { data: analytics, isLoading: analyticsLoading } = useQuery({
+  const {
+    data: analytics,
+    isLoading: analyticsLoading,
+    isError: analyticsError,
+    refetch: refetchAnalytics,
+  } = useQuery({
     queryKey: ["channel", "me", "analytics"],
     queryFn: () => apiFetch<ChannelAnalyticsDto>("/api/channels/me/analytics"),
     enabled: !!user && tab === "analytics",
@@ -75,7 +110,9 @@ export default function StudioPage() {
     mutationFn: (id: number) =>
       apiFetch(`/api/videos/${id}`, { method: "DELETE" }),
     onSuccess: () => {
+      setPendingDelete(null);
       queryClient.invalidateQueries({ queryKey: ["channel", "me"] });
+      queryClient.invalidateQueries({ queryKey: ["videos"] });
       addToast("Video deleted", "info");
     },
     onError: () => addToast("Failed to delete video", "error"),
@@ -85,17 +122,52 @@ export default function StudioPage() {
     register,
     handleSubmit,
     reset,
+    setValue,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<ChannelFormValues>({
     resolver: zodResolver(channelSchema),
-    defaultValues: { name: "", about: "" },
+    defaultValues: { name: "", handle: "", about: "", avatarUrl: "", bannerUrl: "" },
   });
+
+  const watchedAvatar = watch("avatarUrl");
+  const watchedBanner = watch("bannerUrl");
 
   useEffect(() => {
     if (channel) {
-      reset({ name: channel.name, about: channel.about || "" });
+      reset({
+        name: channel.name,
+        handle: channel.handle || "",
+        about: channel.about || "",
+        avatarUrl: channel.avatarUrl || "",
+        bannerUrl: channel.bannerUrl || "",
+      });
     }
   }, [channel, reset]);
+
+  const handleBrandingUpload = async (
+    target: "avatarUrl" | "bannerUrl",
+    file: File | undefined
+  ) => {
+    if (!file) return;
+    const setProg = target === "avatarUrl" ? setAvatarProgress : setBannerProgress;
+    try {
+      setProg(0);
+      const res = await uploadWithProgress("image", file, (pct) => setProg(pct));
+      setValue(target, res.url, { shouldValidate: true });
+      addToast(
+        `${target === "avatarUrl" ? "Channel avatar" : "Channel banner"} uploaded! Click Save Changes to apply.`,
+        "success"
+      );
+    } catch (err) {
+      addToast(
+        err instanceof Error ? err.message : "Image upload failed",
+        "error"
+      );
+    } finally {
+      setProg(null);
+    }
+  };
 
   const onSaveChannel = async (values: ChannelFormValues) => {
     try {
@@ -150,13 +222,23 @@ export default function StudioPage() {
           </p>
         </div>
 
-        <Link
-          href="/studio/upload"
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-500 transition"
-        >
-          <Plus className="w-4 h-4" />
-          Upload Video
-        </Link>
+        <div className="flex items-center gap-2">
+          {channel && (
+            <Link
+              href={`/channel?id=${channel.id}`}
+              className="inline-flex items-center justify-center rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2.5 text-sm font-medium text-zinc-200 hover:bg-zinc-800 transition"
+            >
+              View Channel
+            </Link>
+          )}
+          <Link
+            href="/studio/upload"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-500 transition"
+          >
+            <Plus className="w-4 h-4" />
+            Upload Video
+          </Link>
+        </div>
       </div>
 
       {/* Tabs */}
@@ -228,6 +310,18 @@ export default function StudioPage() {
             <div className="py-12 text-center text-sm text-zinc-500">
               Loading videos...
             </div>
+          ) : videosError ? (
+            <div className="rounded-2xl border border-red-900/50 bg-red-950/20 p-8 text-center">
+              <p className="text-sm text-red-300">
+                Could not load your channel videos.
+              </p>
+              <button
+                onClick={() => refetchVideos()}
+                className="mt-3 rounded-full bg-red-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-red-500"
+              >
+                Retry
+              </button>
+            </div>
           ) : !videosData?.items.length ? (
             <div className="rounded-2xl border border-zinc-800 bg-zinc-900/30 py-14 text-center">
               <p className="text-sm text-zinc-400">No videos uploaded yet.</p>
@@ -258,7 +352,11 @@ export default function StudioPage() {
                         <div className="flex items-center gap-3 min-w-[220px]">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
-                            src={v.thumbnailUrl}
+                            src={
+                              v.thumbnailUrl
+                                ? resolveApiUrl(v.thumbnailUrl)
+                                : "/placeholder-thumb.svg"
+                            }
                             alt={v.title}
                             className="h-12 w-20 rounded-lg object-cover bg-zinc-800 shrink-0"
                           />
@@ -289,17 +387,17 @@ export default function StudioPage() {
                             href={`/studio/edit?id=${v.id}`}
                             className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-white"
                             title="Edit"
+                            aria-label={`Edit ${v.title}`}
                           >
                             <Edit3 className="w-4 h-4" />
                           </Link>
                           <button
-                            onClick={() => {
-                              if (confirm(`Delete "${v.title}"?`)) {
-                                deleteMutation.mutate(v.id);
-                              }
-                            }}
+                            onClick={() =>
+                              setPendingDelete({ id: v.id, title: v.title })
+                            }
                             className="rounded-lg p-1.5 text-zinc-400 hover:bg-red-950 hover:text-red-400"
                             title="Delete"
+                            aria-label={`Delete ${v.title}`}
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -311,19 +409,60 @@ export default function StudioPage() {
               </table>
             </div>
           )}
+
+          {videosData && videosData.totalPages > 1 && (
+            <div className="flex items-center justify-center gap-2 pt-2">
+              <button
+                disabled={page <= 1}
+                onClick={() => setPage((p) => p - 1)}
+                className="rounded-lg border border-zinc-800 bg-zinc-900 px-3.5 py-1.5 text-xs font-medium text-zinc-300 disabled:opacity-40 hover:bg-zinc-800"
+              >
+                Previous
+              </button>
+              <span className="px-2 text-xs text-zinc-400">
+                Page {page} of {videosData.totalPages} ({videosData.totalCount} videos)
+              </span>
+              <button
+                disabled={page >= videosData.totalPages}
+                onClick={() => setPage((p) => p + 1)}
+                className="rounded-lg border border-zinc-800 bg-zinc-900 px-3.5 py-1.5 text-xs font-medium text-zinc-300 disabled:opacity-40 hover:bg-zinc-800"
+              >
+                Next
+              </button>
+            </div>
+          )}
         </div>
       )}
 
       {/* Analytics Tab */}
       {tab === "analytics" && (
         <div className="space-y-6">
-          {analyticsLoading || !analytics ? (
+          {analyticsError ? (
+            <div className="rounded-2xl border border-red-900/50 bg-red-950/20 p-8 text-center">
+              <p className="text-sm text-red-300">Could not load channel analytics.</p>
+              <button
+                onClick={() => refetchAnalytics()}
+                className="mt-3 rounded-full bg-red-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-red-500"
+              >
+                Retry
+              </button>
+            </div>
+          ) : analyticsLoading || !analytics ? (
             <div className="py-12 text-center text-sm text-zinc-500">
               Loading analytics...
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+                <div className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4">
+                  <div className="flex items-center gap-2 text-xs text-zinc-400">
+                    <Film className="w-4 h-4 text-violet-400" />
+                    Videos
+                  </div>
+                  <p className="mt-2 text-2xl font-bold text-white">
+                    {analytics.totalVideos.toLocaleString()}
+                  </p>
+                </div>
                 <div className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4">
                   <div className="flex items-center gap-2 text-xs text-zinc-400">
                     <Eye className="w-4 h-4 text-sky-400" />
@@ -349,6 +488,15 @@ export default function StudioPage() {
                   </div>
                   <p className="mt-2 text-2xl font-bold text-white">
                     {analytics.totalLikes.toLocaleString()}
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4">
+                  <div className="flex items-center gap-2 text-xs text-zinc-400">
+                    <ThumbsDown className="w-4 h-4 text-zinc-400" />
+                    Dislikes
+                  </div>
+                  <p className="mt-2 text-2xl font-bold text-white">
+                    {analytics.totalDislikes.toLocaleString()}
                   </p>
                 </div>
                 <div className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4">
@@ -417,19 +565,117 @@ export default function StudioPage() {
       {tab === "channel" && (
         <form
           onSubmit={handleSubmit(onSaveChannel)}
-          className="max-w-xl space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/40 p-6"
+          className="max-w-2xl space-y-5 rounded-2xl border border-zinc-800 bg-zinc-900/40 p-6"
         >
+          {/* Banner Preview & Upload */}
           <div>
             <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-              Channel Name
+              Channel Banner
             </label>
-            <input
-              {...register("name")}
-              className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm text-white focus:border-red-500 focus:outline-none"
-            />
-            {errors.name && (
-              <p className="mt-1 text-xs text-red-400">{errors.name.message}</p>
+            <div className="relative h-28 w-full overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950">
+              {watchedBanner ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={resolveApiUrl(watchedBanner)}
+                  alt="Banner preview"
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <div className="flex h-full items-center justify-center text-xs text-zinc-500">
+                  No banner image set
+                </div>
+              )}
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800">
+                <UploadCloud className="w-3.5 h-3.5 text-sky-400" />
+                {bannerProgress !== null
+                  ? `Uploading banner... ${bannerProgress}%`
+                  : "Upload Banner"}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) =>
+                    handleBrandingUpload("bannerUrl", e.target.files?.[0])
+                  }
+                />
+              </label>
+              <input
+                {...register("bannerUrl")}
+                placeholder="Or paste banner image URL..."
+                className="flex-1 min-w-[200px] rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-white focus:border-red-500 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {/* Avatar Preview & Upload */}
+          <div className="flex flex-wrap items-center gap-4">
+            {watchedAvatar ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={resolveApiUrl(watchedAvatar)}
+                alt="Avatar preview"
+                className="h-16 w-16 rounded-full object-cover border border-zinc-700"
+              />
+            ) : (
+              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-red-600 to-rose-700 text-lg font-bold text-white uppercase">
+                {(channel?.name || "VP").slice(0, 2)}
+              </div>
             )}
+            <div className="flex-1 space-y-2">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800">
+                <UploadCloud className="w-3.5 h-3.5 text-red-400" />
+                {avatarProgress !== null
+                  ? `Uploading avatar... ${avatarProgress}%`
+                  : "Upload Channel Avatar"}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) =>
+                    handleBrandingUpload("avatarUrl", e.target.files?.[0])
+                  }
+                />
+              </label>
+              <input
+                {...register("avatarUrl")}
+                placeholder="Or paste avatar image URL..."
+                className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-white focus:border-red-500 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-zinc-300">
+                Channel Name
+              </label>
+              <input
+                {...register("name")}
+                className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm text-white focus:border-red-500 focus:outline-none"
+              />
+              {errors.name && (
+                <p className="mt-1 text-xs text-red-400">{errors.name.message}</p>
+              )}
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-zinc-300">
+                Channel Handle (@handle)
+              </label>
+              <div className="flex items-center rounded-xl border border-zinc-800 bg-zinc-950 px-3">
+                <span className="text-sm text-zinc-500">@</span>
+                <input
+                  {...register("handle")}
+                  placeholder="your-channel"
+                  className="w-full bg-transparent py-2.5 pl-1 text-sm text-white focus:outline-none"
+                />
+              </div>
+              {errors.handle && (
+                <p className="mt-1 text-xs text-red-400">{errors.handle.message}</p>
+              )}
+            </div>
           </div>
 
           <div>
@@ -448,7 +694,7 @@ export default function StudioPage() {
 
           <button
             type="submit"
-            disabled={isSubmitting}
+            disabled={isSubmitting || avatarProgress !== null || bannerProgress !== null}
             className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50"
           >
             {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
@@ -456,6 +702,22 @@ export default function StudioPage() {
           </button>
         </form>
       )}
+
+      <ConfirmDialog
+        open={!!pendingDelete}
+        title="Delete video?"
+        description={
+          pendingDelete
+            ? `Permanently delete "${pendingDelete.title}"? This removes comments, likes, and uploaded files.`
+            : ""
+        }
+        confirmLabel="Delete Video"
+        isLoading={deleteMutation.isPending}
+        onConfirm={() => {
+          if (pendingDelete) deleteMutation.mutate(pendingDelete.id);
+        }}
+        onCancel={() => setPendingDelete(null)}
+      />
     </div>
   );
 }

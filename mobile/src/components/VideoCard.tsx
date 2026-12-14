@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Image } from 'expo-image';
+import { useRouter } from 'expo-router';
 import { observer } from 'mobx-react-lite';
 import { Check, ListMusic, PlaySquare } from 'lucide-react-native';
 import {
@@ -27,12 +28,20 @@ export const VideoCard = observer(function VideoCard({
   compact = false,
 }: VideoCardProps) {
   const theme = useTheme();
+  const router = useRouter();
   const dispatch = useAppDispatch();
   const apiBaseUrl = useAppSelector((s) => s.ui.apiBaseUrl);
   const thumbUri = resolveMediaUrl(video.thumbnailUrl, apiBaseUrl);
+  const avatarUri = video.channelAvatarUrl
+    ? resolveMediaUrl(video.channelAvatarUrl, apiBaseUrl)
+    : '';
   const yt = video.isYouTube ?? isYouTubeUrl(video.videoUrl);
   const initial = (video.channelName || 'V').charAt(0).toUpperCase();
   const inQueue = watchQueueStore.isInQueue(video.id);
+
+  const handleOpenChannel = () => {
+    router.push(`/channel/${video.channelId}` as never);
+  };
 
   const handleToggleQueue = () => {
     if (inQueue) {
@@ -98,9 +107,22 @@ export const VideoCard = observer(function VideoCard({
       </View>
 
       <View style={styles.footer}>
-        <View style={[styles.avatar, { backgroundColor: theme.primary }]}>
-          <Text style={styles.avatarText}>{initial}</Text>
-        </View>
+        <TouchableOpacity
+          onPress={handleOpenChannel}
+          activeOpacity={0.8}
+          style={[styles.avatar, { backgroundColor: theme.primary }]}
+          accessibilityLabel={`Open ${video.channelName} channel`}
+        >
+          {avatarUri ? (
+            <Image
+              source={{ uri: avatarUri }}
+              style={styles.avatarImg}
+              contentFit="cover"
+            />
+          ) : (
+            <Text style={styles.avatarText}>{initial}</Text>
+          )}
+        </TouchableOpacity>
         <View style={styles.meta}>
           <Text
             style={[styles.title, { color: theme.text }]}
@@ -108,13 +130,23 @@ export const VideoCard = observer(function VideoCard({
           >
             {video.title}
           </Text>
-          <Text
-            style={[styles.subMeta, { color: theme.textMuted }]}
-            numberOfLines={1}
-          >
-            {video.channelName} • {formatViews(video.views)} views •{' '}
-            {formatRelativeDate(video.createdAt)}
-          </Text>
+          <View style={styles.subMetaRow}>
+            <TouchableOpacity onPress={handleOpenChannel} activeOpacity={0.7}>
+              <Text
+                style={[styles.channelLink, { color: theme.textSecondary }]}
+                numberOfLines={1}
+              >
+                {video.channelName}
+              </Text>
+            </TouchableOpacity>
+            <Text
+              style={[styles.subMeta, { color: theme.textMuted }]}
+              numberOfLines={1}
+            >
+              {' '}• {formatViews(video.views)} views •{' '}
+              {formatRelativeDate(video.createdAt)}
+            </Text>
+          </View>
         </View>
       </View>
     </TouchableOpacity>
@@ -186,8 +218,13 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  avatarImg: {
+    width: '100%',
+    height: '100%',
   },
   avatarText: {
     color: '#FFFFFF',
@@ -202,8 +239,17 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     lineHeight: 20,
   },
+  subMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    marginTop: 3,
+  },
+  channelLink: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
   subMeta: {
     fontSize: 12,
-    marginTop: 3,
   },
 });

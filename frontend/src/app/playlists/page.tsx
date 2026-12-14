@@ -13,8 +13,9 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { apiFetch, formatViews } from "@/lib/api";
+import { apiFetch, formatViews, resolveApiUrl } from "@/lib/api";
 import type { PlaylistDetailDto, PlaylistSummaryDto } from "@/lib/types";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useUiStore } from "@/stores/useUiStore";
 
@@ -35,8 +36,14 @@ export default function PlaylistsPage() {
   const addToast = useUiStore((s) => s.addToast);
 
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
 
-  const { data: playlists = [], isLoading } = useQuery({
+  const {
+    data: playlists = [],
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery({
     queryKey: ["playlists"],
     queryFn: () => apiFetch<PlaylistSummaryDto[]>("/api/playlists"),
     enabled: !!user,
@@ -86,10 +93,12 @@ export default function PlaylistsPage() {
     mutationFn: (id: number) =>
       apiFetch(`/api/playlists/${id}`, { method: "DELETE" }),
     onSuccess: () => {
+      setConfirmDeleteId(null);
       setSelectedId(null);
       queryClient.invalidateQueries({ queryKey: ["playlists"] });
       addToast("Playlist deleted", "info");
     },
+    onError: () => addToast("Failed to delete playlist", "error"),
   });
 
   const removeVideoMutation = useMutation({
@@ -97,10 +106,12 @@ export default function PlaylistsPage() {
       apiFetch(`/api/playlists/${playlistId}/videos/${videoId}`, {
         method: "DELETE",
       }),
-    onSuccess: () => {
+    onSuccess: (_data, vars) => {
       queryClient.invalidateQueries({ queryKey: ["playlists"] });
+      queryClient.invalidateQueries({ queryKey: ["video", vars.videoId] });
       addToast("Removed video from playlist", "info");
     },
+    onError: () => addToast("Failed to remove video from playlist", "error"),
   });
 
   if (authLoading) {
@@ -176,6 +187,16 @@ export default function PlaylistsPage() {
               <div className="p-6 text-center text-xs text-zinc-500">
                 Loading playlists...
               </div>
+            ) : isError ? (
+              <div className="p-6 text-center">
+                <p className="text-xs text-red-300">Could not load playlists.</p>
+                <button
+                  onClick={() => refetch()}
+                  className="mt-2 rounded-full bg-red-600 px-3 py-1 text-xs font-semibold text-white hover:bg-red-500"
+                >
+                  Retry
+                </button>
+              </div>
             ) : (
               playlists.map((p) => (
                 <button
@@ -223,7 +244,7 @@ export default function PlaylistsPage() {
                 </div>
                 {!detail.isWatchLater && (
                   <button
-                    onClick={() => deletePlaylistMutation.mutate(detail.id)}
+                    onClick={() => setConfirmDeleteId(detail.id)}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs font-medium text-red-400 hover:bg-red-950/50"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -245,27 +266,40 @@ export default function PlaylistsPage() {
                       key={v.id}
                       className="flex items-start justify-between gap-3 rounded-xl border border-zinc-800/70 bg-zinc-950/60 p-2.5"
                     >
-                      <Link
-                        href={`/watch?id=${v.id}`}
-                        className="flex flex-1 gap-3 min-w-0"
-                      >
-                        <div className="aspect-video w-36 shrink-0 overflow-hidden rounded-lg bg-zinc-900">
+                      <div className="flex flex-1 gap-3 min-w-0">
+                        <Link
+                          href={`/watch?id=${v.id}`}
+                          className="aspect-video w-36 shrink-0 overflow-hidden rounded-lg bg-zinc-900"
+                        >
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
-                            src={v.thumbnailUrl}
+                            src={
+                              v.thumbnailUrl
+                                ? resolveApiUrl(v.thumbnailUrl)
+                                : "/placeholder-thumb.svg"
+                            }
                             alt={v.title}
                             className="h-full w-full object-cover"
                           />
-                        </div>
+                        </Link>
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-semibold text-zinc-100 line-clamp-2 hover:text-red-400">
+                          <Link
+                            href={`/watch?id=${v.id}`}
+                            className="block text-sm font-semibold text-zinc-100 line-clamp-2 hover:text-red-400"
+                          >
                             {v.title}
-                          </p>
+                          </Link>
                           <p className="mt-1 text-xs text-zinc-400">
-                            {v.channelName} • {formatViews(v.views)} views
+                            <Link
+                              href={`/channel?id=${v.channelId}`}
+                              className="hover:text-zinc-200 transition"
+                            >
+                              {v.channelName}
+                            </Link>{" "}
+                            • {formatViews(v.views)} views
                           </p>
                         </div>
-                      </Link>
+                      </div>
                       <button
                         onClick={() =>
                           removeVideoMutation.mutate({
@@ -275,6 +309,7 @@ export default function PlaylistsPage() {
                         }
                         className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-red-400"
                         title="Remove from playlist"
+                        aria-label={`Remove ${v.title} from playlist`}
                       >
                         <X className="w-4 h-4" />
                       </button>
@@ -286,6 +321,19 @@ export default function PlaylistsPage() {
           )}
         </div>
       </div>
+      <ConfirmDialog
+        open={confirmDeleteId !== null}
+        title="Delete playlist?"
+        description="This playlist will be permanently deleted. Videos themselves are not deleted."
+        confirmLabel="Confirm Delete"
+        isLoading={deletePlaylistMutation.isPending}
+        onConfirm={() => {
+          if (confirmDeleteId !== null) {
+            deletePlaylistMutation.mutate(confirmDeleteId);
+          }
+        }}
+        onCancel={() => setConfirmDeleteId(null)}
+      />
     </div>
   );
 }

@@ -1,0 +1,123 @@
+name: PR Verification (Backend, Web E2E & Mobile)
+
+on:
+  pull_request:
+    branches:
+      - master
+      - main
+  workflow_dispatch:
+
+jobs:
+  backend-tests:
+    name: Backend .NET 10 Unit & Integration Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Run xUnit & WebApplicationFactory Integration Tests
+        run: dotnet test backend/VidPulse.slnx -c Release --verbosity minimal
+
+  mobile-tests:
+    name: Mobile TypeScript & Jest Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Install Mobile Dependencies
+        working-directory: mobile
+        run: npm ci --legacy-peer-deps
+
+      - name: Typecheck & Jest Suite
+        working-directory: mobile
+        run: |
+          npm run typecheck
+          npm test
+
+  web-build-and-e2e:
+    name: Web Build & Playwright E2E Suite
+    runs-on: ubuntu-latest
+    services:
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: "VidPulse_CI_Password123!"
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P VidPulse_CI_Password123! -C -Q 'SELECT 1'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Frontend Dependencies & Playwright Chromium
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Typecheck & Export Static Frontend
+        working-directory: frontend
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:5000
+        run: |
+          npm run typecheck
+          npm run build
+
+      - name: Start Backend API & Static Web Server and Run Playwright E2E
+        env:
+          ConnectionStrings__DefaultConnection: "Server=127.0.0.1,1433;Database=vidpulse_ci;User Id=sa;Password=VidPulse_CI_Password123!;TrustServerCertificate=True;MultipleActiveResultSets=true"
+          Frontend__BaseUrl: "http://localhost:3000"
+          ASPNETCORE_URLS: "http://localhost:5000"
+          PORT: "3000"
+          E2E_BASE_URL: "http://localhost:3000"
+          E2E_API_URL: "http://localhost:5000"
+        run: |
+          dotnet run --project backend/src/VidPulse.Api/VidPulse.Api.csproj -c Release &
+          API_PID=$!
+          node frontend/server.mjs &
+          WEB_PID=$!
+
+          for i in $(seq 1 40); do
+            if curl -sf http://localhost:5000/health >/dev/null && curl -sf http://localhost:3000/health >/dev/null; then
+              echo "Backend & Frontend are healthy!"
+              break
+            fi
+            sleep 2
+          done
+
+          cd frontend
+          npx playwright test
+          STATUS=$?
+          kill $API_PID $WEB_PID || true
+          exit $STATUS

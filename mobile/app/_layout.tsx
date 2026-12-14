@@ -50,6 +50,11 @@ function RootShell() {
           options={{ title: 'Notifications' }}
         />
         <Stack.Screen name="history" options={{ title: 'Watch History' }} />
+        <Stack.Screen name="channel/[id]" options={{ title: 'Channel' }} />
+        <Stack.Screen
+          name="settings"
+          options={{ title: 'Account & Security' }}
+        />
         <Stack.Screen name="playlist/[id]" options={{ title: 'Playlist' }} />
         <Stack.Screen
           name="studio/upload"

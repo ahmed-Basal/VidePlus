@@ -47,12 +47,24 @@ jobs:
           EXPO_PUBLIC_API_URL: https://vidpulse-ahmed.azurewebsites.net
         run: npx expo prebuild --platform android --non-interactive --clean
 
-      - name: Enable Cleartext Traffic for Optional Local Dev Switcher
+      - name: Configure Scoped Network Security Config (Local Dev Hosts Only)
         working-directory: mobile
         run: |
+          mkdir -p android/app/src/main/res/xml
+          cat << 'EOF' > android/app/src/main/res/xml/network_security_config.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <network-security-config>
+            <base-config cleartextTrafficPermitted="false" />
+            <domain-config cleartextTrafficPermitted="true">
+              <domain includeSubdomains="false">localhost</domain>
+              <domain includeSubdomains="false">127.0.0.1</domain>
+              <domain includeSubdomains="false">10.0.2.2</domain>
+            </domain-config>
+          </network-security-config>
+          EOF
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          if ! grep -q 'android:usesCleartextTraffic' "$MANIFEST"; then
-            sed -i 's/<application /<application android:usesCleartextTraffic="true" /' "$MANIFEST"
+          if ! grep -q 'android:networkSecurityConfig' "$MANIFEST"; then
+            sed -i 's/<application /<application android:networkSecurityConfig="@xml\/network_security_config" /' "$MANIFEST"
           fi
 
       - name: Build Release APK
@@ -66,6 +78,11 @@ jobs:
           ./gradlew assembleRelease --no-daemon
 
       - name: Verify & Prepare Signed VidPulse-Android.apk
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           APK_PATH=$(find mobile/android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
           if [ -z "$APK_PATH" ]; then
@@ -76,15 +93,27 @@ jobs:
           cp "$APK_PATH" VidPulse-Android.apk
 
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name "apksigner" 2>/dev/null | sort -V | tail -n 1)
-          if [ -n "$APKSIGNER" ] && ! "$APKSIGNER" verify VidPulse-Android.apk >/dev/null 2>&1; then
-            echo "APK is unsigned; signing with demo release keystore..."
-            keytool -genkey -v -keystore demo-release.keystore -alias vidpulse \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass vidpulse123 -keypass vidpulse123 \
-              -dname "CN=VidPulse, OU=Mobile, O=VidPulse, L=Cairo, C=EG"
-            "$APKSIGNER" sign --ks demo-release.keystore --ks-pass pass:vidpulse123 \
-              --key-pass pass:vidpulse123 --ks-key-alias vidpulse VidPulse-Android.apk
-            rm -f demo-release.keystore
+          if [ -n "$APKSIGNER" ]; then
+            if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+              echo "Signing APK with persistent release keystore from GitHub Secrets..."
+              echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > release.keystore
+              "$APKSIGNER" sign \
+                --ks release.keystore \
+                --ks-pass "pass:${ANDROID_KEYSTORE_PASSWORD}" \
+                --key-pass "pass:${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}" \
+                --ks-key-alias "${ANDROID_KEY_ALIAS:-vidpulse}" \
+                VidPulse-Android.apk
+              rm -f release.keystore
+            elif ! "$APKSIGNER" verify VidPulse-Android.apk >/dev/null 2>&1; then
+              echo "::warning::ANDROID_KEYSTORE_BASE64 secret not configured; signing with ephemeral demo keystore (in-place upgrades require persistent keystore)."
+              keytool -genkey -v -keystore demo-release.keystore -alias vidpulse \
+                -keyalg RSA -keysize 2048 -validity 10000 \
+                -storepass vidpulse123 -keypass vidpulse123 \
+                -dname "CN=VidPulse, OU=Mobile, O=VidPulse, L=Cairo, C=EG"
+              "$APKSIGNER" sign --ks demo-release.keystore --ks-pass pass:vidpulse123 \
+                --key-pass pass:vidpulse123 --ks-key-alias vidpulse VidPulse-Android.apk
+              rm -f demo-release.keystore
+            fi
           fi
           ls -lh VidPulse-Android.apk
 

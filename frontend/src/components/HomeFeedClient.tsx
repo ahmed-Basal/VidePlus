@@ -12,15 +12,47 @@ export function HomeFeedClient() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const search = searchParams.get("search") || "";
-  const [categoryId, setCategoryId] = useState<number | null>(null);
-  const [sort, setSort] = useState<"newest" | "views">("newest");
-  const [page, setPage] = useState(1);
+  const urlCategory = Number(searchParams.get("categoryId"));
+  const initialCategory = Number.isInteger(urlCategory) && urlCategory > 0 ? urlCategory : null;
+  const initialSort = searchParams.get("sort") === "views" ? "views" : "newest";
+  const urlPage = Number(searchParams.get("page"));
+  const initialPage = Number.isInteger(urlPage) && urlPage > 0 ? urlPage : 1;
+
+  const [categoryId, setCategoryId] = useState<number | null>(initialCategory);
+  const [sort, setSort] = useState<"newest" | "views">(initialSort);
+  const [page, setPage] = useState(initialPage);
 
   useEffect(() => {
-    setPage(1);
-  }, [search, categoryId, sort]);
+    setCategoryId(initialCategory);
+    setSort(initialSort);
+    setPage(initialPage);
+  }, [initialCategory, initialSort, initialPage]);
 
-  const { data, isLoading, isError } = useQuery({
+  const updateFeedParams = (next: {
+    search?: string;
+    categoryId?: number | null;
+    sort?: "newest" | "views";
+    page?: number;
+  }) => {
+    const nextSearch = next.search !== undefined ? next.search : search;
+    const nextCat = next.categoryId !== undefined ? next.categoryId : categoryId;
+    const nextSort = next.sort !== undefined ? next.sort : sort;
+    const nextPage = next.page !== undefined ? next.page : page;
+
+    setCategoryId(nextCat);
+    setSort(nextSort);
+    setPage(nextPage);
+
+    const qs = new URLSearchParams();
+    if (nextSearch) qs.set("search", nextSearch);
+    if (nextCat) qs.set("categoryId", String(nextCat));
+    if (nextSort !== "newest") qs.set("sort", nextSort);
+    if (nextPage > 1) qs.set("page", String(nextPage));
+    const queryStr = qs.toString();
+    router.replace(queryStr ? `/?${queryStr}` : "/", { scroll: false });
+  };
+
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["videos", { search, categoryId, sort, page }],
     queryFn: () => {
       const qs = new URLSearchParams();
@@ -42,7 +74,7 @@ export function HomeFeedClient() {
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
           <button
-            onClick={() => setCategoryId(null)}
+            onClick={() => updateFeedParams({ categoryId: null, page: 1 })}
             className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
               categoryId === null
                 ? "bg-white text-zinc-950"
@@ -54,7 +86,7 @@ export function HomeFeedClient() {
           {categories.map((cat) => (
             <button
               key={cat.id}
-              onClick={() => setCategoryId(cat.id)}
+              onClick={() => updateFeedParams({ categoryId: cat.id, page: 1 })}
               className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
                 categoryId === cat.id
                   ? "bg-white text-zinc-950"
@@ -68,7 +100,7 @@ export function HomeFeedClient() {
 
         <div className="flex items-center gap-2 shrink-0">
           <button
-            onClick={() => setSort("newest")}
+            onClick={() => updateFeedParams({ sort: "newest", page: 1 })}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
               sort === "newest"
                 ? "bg-red-600 text-white"
@@ -79,7 +111,7 @@ export function HomeFeedClient() {
             Newest
           </button>
           <button
-            onClick={() => setSort("views")}
+            onClick={() => updateFeedParams({ sort: "views", page: 1 })}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
               sort === "views"
                 ? "bg-red-600 text-white"
@@ -124,8 +156,14 @@ export function HomeFeedClient() {
       ) : isError ? (
         <div className="rounded-2xl border border-red-900/50 bg-red-950/20 p-8 text-center">
           <p className="text-sm text-red-300">
-            Could not load videos. Make sure the VidPulse API server is running on port 5000.
+            Could not load videos right now. Please try again in a moment.
           </p>
+          <button
+            onClick={() => refetch()}
+            className="mt-4 rounded-full bg-red-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-red-500"
+          >
+            Retry
+          </button>
         </div>
       ) : items.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-zinc-800 bg-zinc-900/30 py-16 text-center">
@@ -147,7 +185,7 @@ export function HomeFeedClient() {
             <div className="mt-8 flex items-center justify-center gap-2">
               <button
                 disabled={page <= 1}
-                onClick={() => setPage((p) => p - 1)}
+                onClick={() => updateFeedParams({ page: page - 1 })}
                 className="rounded-lg border border-zinc-800 bg-zinc-900 px-3.5 py-1.5 text-xs font-medium text-zinc-300 disabled:opacity-40 hover:bg-zinc-800"
               >
                 Previous
@@ -157,7 +195,7 @@ export function HomeFeedClient() {
               </span>
               <button
                 disabled={page >= data.totalPages}
-                onClick={() => setPage((p) => p + 1)}
+                onClick={() => updateFeedParams({ page: page + 1 })}
                 className="rounded-lg border border-zinc-800 bg-zinc-900 px-3.5 py-1.5 text-xs font-medium text-zinc-300 disabled:opacity-40 hover:bg-zinc-800"
               >
                 Next

@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -9,7 +8,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { Mail, Plus, ShieldAlert, Trash2 } from 'lucide-react-native';
+import { Check, Edit2, Mail, Plus, ShieldAlert, Trash2, X } from 'lucide-react-native';
+import { ConfirmModal } from '@/components/ConfirmModal';
 import { EmptyState } from '@/components/EmptyState';
 import { getApiErrorMessage } from '@/lib/errors';
 import {
@@ -19,6 +19,7 @@ import {
   useGetAdminUsersQuery,
   useGetCategoriesQuery,
   useSendAdminTestEmailMutation,
+  useUpdateCategoryMutation,
   useUpdateUserRolesMutation,
 } from '@/store/api/vidpulseApi';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
@@ -36,8 +37,15 @@ export default function AdminConsoleScreen() {
   const [tab, setTab] = useState<'users' | 'categories' | 'email'>('users');
   const [userSearch, setUserSearch] = useState('');
   const [newCategoryName, setNewCategoryName] = useState('');
+  const [editingCatId, setEditingCatId] = useState<number | null>(null);
+  const [editingCatName, setEditingCatName] = useState('');
   const [testEmailTo, setTestEmailTo] = useState(user?.email ?? '');
   const [emailResultText, setEmailResultText] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<
+    | { kind: 'user'; id: number; label: string }
+    | { kind: 'category'; id: number; label: string }
+    | null
+  >(null);
 
   const { data: users, isLoading: loadingUsers } = useGetAdminUsersQuery(
     { search: userSearch || undefined },
@@ -49,10 +57,14 @@ export default function AdminConsoleScreen() {
   );
 
   const [updateUserRoles] = useUpdateUserRolesMutation();
-  const [deleteAdminUser] = useDeleteAdminUserMutation();
+  const [deleteAdminUser, { isLoading: deletingUser }] =
+    useDeleteAdminUserMutation();
   const [createCategory, { isLoading: creatingCat }] =
     useCreateCategoryMutation();
-  const [deleteCategory] = useDeleteCategoryMutation();
+  const [updateCategory, { isLoading: updatingCat }] =
+    useUpdateCategoryMutation();
+  const [deleteCategory, { isLoading: deletingCat }] =
+    useDeleteCategoryMutation();
   const [sendTestEmail, { isLoading: sendingEmail }] =
     useSendAdminTestEmailMutation();
 
@@ -97,26 +109,53 @@ export default function AdminConsoleScreen() {
   };
 
   const handleDeleteUser = (id: number, name: string) => {
-    Alert.alert('Delete User', `Permanently delete "${name}" and their data?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await deleteAdminUser(id).unwrap();
-            dispatch(addToast({ message: 'User deleted', type: 'info' }));
-          } catch (err) {
-            dispatch(
-              addToast({
-                message: getApiErrorMessage(err, 'Delete failed'),
-                type: 'error',
-              })
-            );
-          }
-        },
-      },
-    ]);
+    setPendingDelete({ kind: 'user', id, label: name });
+  };
+
+  const executePendingDelete = async () => {
+    if (!pendingDelete) return;
+    try {
+      if (pendingDelete.kind === 'user') {
+        await deleteAdminUser(pendingDelete.id).unwrap();
+        dispatch(addToast({ message: 'User deleted', type: 'info' }));
+      } else {
+        await deleteCategory(pendingDelete.id).unwrap();
+        dispatch(addToast({ message: 'Category deleted', type: 'info' }));
+      }
+      setPendingDelete(null);
+    } catch (err) {
+      dispatch(
+        addToast({
+          message: getApiErrorMessage(err, 'Delete failed'),
+          type: 'error',
+        })
+      );
+    }
+  };
+
+  const handleRenameCategory = async (id: number) => {
+    const trimmed = editingCatName.trim();
+    if (trimmed.length < 2) {
+      dispatch(
+        addToast({
+          message: 'Category name must be at least 2 characters.',
+          type: 'error',
+        })
+      );
+      return;
+    }
+    try {
+      await updateCategory({ id, name: trimmed }).unwrap();
+      setEditingCatId(null);
+      dispatch(addToast({ message: 'Category renamed', type: 'success' }));
+    } catch (err) {
+      dispatch(
+        addToast({
+          message: getApiErrorMessage(err, 'Rename failed'),
+          type: 'error',
+        })
+      );
+    }
   };
 
   const handleCreateCategory = async () => {
@@ -235,9 +274,11 @@ export default function AdminConsoleScreen() {
                   <View style={styles.rolesRow}>
                     {AVAILABLE_ROLES.map((role) => {
                       const active = u.roles.includes(role);
+                      const isSelfAdmin = u.isCurrentAdmin && role === 'Admin';
                       return (
                         <TouchableOpacity
                           key={role}
+                          disabled={isSelfAdmin}
                           onPress={() => handleToggleRole(u.id, u.roles, role)}
                           style={[
                             styles.rolePill,
@@ -246,6 +287,7 @@ export default function AdminConsoleScreen() {
                                 ? theme.primarySoft
                                 : theme.surfaceElevated,
                               borderColor: active ? theme.primary : theme.border,
+                              opacity: isSelfAdmin ? 0.5 : 1,
                             },
                           ]}
                         >
@@ -306,34 +348,71 @@ export default function AdminConsoleScreen() {
                     { backgroundColor: theme.surface, borderColor: theme.border },
                   ]}
                 >
-                  <View>
-                    <Text style={[styles.userName, { color: theme.text }]}>
-                      {cat.name}
-                    </Text>
-                    <Text style={{ fontSize: 12, color: theme.textMuted }}>
-                      {cat.videoCount ?? 0} videos
-                    </Text>
-                  </View>
-                  <TouchableOpacity
-                    onPress={async () => {
-                      try {
-                        await deleteCategory(cat.id).unwrap();
-                        dispatch(
-                          addToast({ message: 'Category deleted', type: 'info' })
-                        );
-                      } catch (err) {
-                        dispatch(
-                          addToast({
-                            message: getApiErrorMessage(err, 'Delete failed'),
-                            type: 'error',
-                          })
-                        );
-                      }
-                    }}
-                    hitSlop={8}
-                  >
-                    <Trash2 size={17} color={theme.textMuted} />
-                  </TouchableOpacity>
+                  {editingCatId === cat.id ? (
+                    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <TextInput
+                        value={editingCatName}
+                        onChangeText={setEditingCatName}
+                        style={[
+                          styles.input,
+                          {
+                            flex: 1,
+                            height: 36,
+                            color: theme.text,
+                            backgroundColor: theme.surfaceElevated,
+                            borderColor: theme.border,
+                          },
+                        ]}
+                      />
+                      <TouchableOpacity
+                        disabled={updatingCat}
+                        onPress={() => handleRenameCategory(cat.id)}
+                        hitSlop={8}
+                      >
+                        <Check size={18} color={theme.success} />
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => setEditingCatId(null)}
+                        hitSlop={8}
+                      >
+                        <X size={18} color={theme.textMuted} />
+                      </TouchableOpacity>
+                    </View>
+                  ) : (
+                    <>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.userName, { color: theme.text }]}>
+                          {cat.name}
+                        </Text>
+                        <Text style={{ fontSize: 12, color: theme.textMuted }}>
+                          {cat.videoCount ?? 0} videos
+                        </Text>
+                      </View>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+                        <TouchableOpacity
+                          onPress={() => {
+                            setEditingCatId(cat.id);
+                            setEditingCatName(cat.name);
+                          }}
+                          hitSlop={8}
+                        >
+                          <Edit2 size={16} color={theme.textSecondary} />
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() =>
+                            setPendingDelete({
+                              kind: 'category',
+                              id: cat.id,
+                              label: cat.name,
+                            })
+                          }
+                          hitSlop={8}
+                        >
+                          <Trash2 size={17} color={theme.textMuted} />
+                        </TouchableOpacity>
+                      </View>
+                    </>
+                  )}
                 </View>
               ))
             )}
@@ -391,6 +470,20 @@ export default function AdminConsoleScreen() {
           </View>
         )}
       </ScrollView>
+
+      <ConfirmModal
+        visible={!!pendingDelete}
+        title={pendingDelete?.kind === 'user' ? 'Delete User' : 'Delete Category'}
+        message={
+          pendingDelete?.kind === 'user'
+            ? `Permanently delete "${pendingDelete.label}" and all their data?`
+            : `Delete category "${pendingDelete?.label ?? ''}"?`
+        }
+        confirmLabel="Delete"
+        loading={deletingUser || deletingCat}
+        onConfirm={executePendingDelete}
+        onCancel={() => setPendingDelete(null)}
+      />
     </View>
   );
 }

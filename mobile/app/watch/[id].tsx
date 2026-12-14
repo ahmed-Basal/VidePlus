@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -12,6 +11,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { VideoView } from 'expo-video';
@@ -29,6 +29,7 @@ import {
   ThumbsUp,
   Trash2,
 } from 'lucide-react-native';
+import { ConfirmModal } from '@/components/ConfirmModal';
 import { EmptyState } from '@/components/EmptyState';
 import { useGlobalPlayer } from '@/components/PlayerContext';
 import { PlaylistPickerModal } from '@/components/PlaylistPickerModal';
@@ -45,6 +46,7 @@ import {
 import {
   useAddCommentMutation,
   useDeleteCommentMutation,
+  useGetHlsStatusQuery,
   useGetVideoByIdQuery,
   useToggleLikeMutation,
   useToggleSubscribeMutation,
@@ -83,16 +85,31 @@ export default function WatchScreen() {
     { skip: !Number.isFinite(videoId) || videoId <= 0 }
   );
 
+  const shouldPollHls =
+    !!video && !video.isYouTube && video.hlsStatus === 'Processing';
+  const { data: polledHls } = useGetHlsStatusQuery(videoId, {
+    skip: !shouldPollHls,
+    pollingInterval: 2500,
+  });
+
+  const effectiveHlsStatus = polledHls?.status ?? video?.hlsStatus ?? 'None';
+  const effectiveHlsManifestUrl =
+    polledHls?.hlsManifestUrl ?? video?.hlsManifestUrl ?? null;
+
   const [toggleLike] = useToggleLikeMutation();
   const [toggleSubscribe] = useToggleSubscribeMutation();
   const [toggleWatchLater] = useToggleWatchLaterMutation();
   const [addComment, { isLoading: postingComment }] = useAddCommentMutation();
-  const [deleteComment] = useDeleteCommentMutation();
+  const [deleteComment, { isLoading: deletingComment }] =
+    useDeleteCommentMutation();
   const [upsertHistory] = useUpsertHistoryMutation();
 
   const [descExpanded, setDescExpanded] = useState(false);
   const [commentText, setCommentText] = useState('');
   const [playlistModalOpen, setPlaylistModalOpen] = useState(false);
+  const [pendingDeleteCommentId, setPendingDeleteCommentId] = useState<
+    number | null
+  >(null);
 
   const lastSavedProgressRef = useRef(0);
   const progressRef = useRef({ currentTime: 0, duration: 0 });
@@ -103,13 +120,18 @@ export default function WatchScreen() {
   const modeRef = useRef(playerState.mode);
   modeRef.current = playerState.mode;
 
-  // Sync Redux player state when video loads
+  // Reset lastSavedProgressRef when switching videos
+  useEffect(() => {
+    lastSavedProgressRef.current = 0;
+  }, [videoId]);
+
+  // Sync Redux player state when video loads or HLS transcoding finishes
   useEffect(() => {
     if (!video) return;
 
     const hlsUrl =
-      video.hlsStatus === 'Ready' && video.hlsManifestUrl
-        ? resolveMediaUrl(video.hlsManifestUrl, apiBaseUrl)
+      effectiveHlsStatus === 'Ready' && effectiveHlsManifestUrl
+        ? resolveMediaUrl(effectiveHlsManifestUrl, apiBaseUrl)
         : null;
     const directStreamUrl = `${apiBaseUrl.replace(/\/$/, '')}/api/videos/${video.id}/stream`;
     const streamUrl = video.isYouTube ? null : hlsUrl || directStreamUrl;
@@ -138,15 +160,33 @@ export default function WatchScreen() {
           isYouTube: video.isYouTube,
           streamUrl,
           embedUrl: video.embedUrl,
-          resumeSeconds: video.resumeSeconds,
+          resumeSeconds: progressRef.current.currentTime > 1
+            ? progressRef.current.currentTime
+            : video.resumeSeconds,
         })
       );
     }
-  }, [video, apiBaseUrl]);
+  }, [
+    video,
+    apiBaseUrl,
+    effectiveHlsStatus,
+    effectiveHlsManifestUrl,
+    playerState.activeVideo?.id,
+    dispatch,
+  ]);
 
-  // Debounced watch history sync every 10s & on unmount
+  // Record Watch History on open for YouTube videos (Web parity) & debounced progress sync for native videos
   useEffect(() => {
-    if (!user || !video || video.isYouTube) return;
+    if (!user || !video) return;
+
+    if (video.isYouTube) {
+      upsertHistory({
+        videoId: video.id,
+        progressSeconds: 0,
+        durationSeconds: 0,
+      }).catch(() => {});
+      return;
+    }
 
     const saveProgress = () => {
       const { currentTime: current, duration: dur } = progressRef.current;
@@ -168,7 +208,7 @@ export default function WatchScreen() {
       clearInterval(interval);
       saveProgress();
     };
-  }, [user, video?.id, upsertHistory]);
+  }, [user, video?.id, video?.isYouTube, upsertHistory]);
 
   // Minimize to MiniPlayerBar when leaving Watch screen via hardware back or swipe
   useEffect(() => {
@@ -368,25 +408,53 @@ export default function WatchScreen() {
             { borderColor: theme.border, backgroundColor: theme.surface },
           ]}
         >
-          <View style={[styles.avatar, { backgroundColor: theme.primary }]}>
-            <Text style={styles.avatarText}>
-              {video.channelName.charAt(0).toUpperCase()}
-            </Text>
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.channelName, { color: theme.text }]}>
-              {video.channelName}
-            </Text>
-            <Text style={[styles.subCount, { color: theme.textMuted }]}>
-              {formatViews(video.subscribersCount)} subscribers
-            </Text>
-          </View>
+          <TouchableOpacity
+            onPress={() => router.push(`/channel/${video.channelId}` as never)}
+            activeOpacity={0.8}
+            style={styles.channelTap}
+          >
+            <View style={[styles.avatar, { backgroundColor: theme.primary }]}>
+              {video.channelAvatarUrl ? (
+                <Image
+                  source={{
+                    uri: resolveMediaUrl(video.channelAvatarUrl, apiBaseUrl),
+                  }}
+                  style={styles.avatarImg}
+                  contentFit="cover"
+                />
+              ) : (
+                <Text style={styles.avatarText}>
+                  {video.channelName.charAt(0).toUpperCase()}
+                </Text>
+              )}
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.channelName, { color: theme.text }]}>
+                {video.channelName}
+              </Text>
+              <Text style={[styles.subCount, { color: theme.textMuted }]}>
+                {formatViews(video.subscribersCount)} subscribers
+              </Text>
+            </View>
+          </TouchableOpacity>
           {!video.isChannelOwner && (
             <TouchableOpacity
               onPress={() =>
-                requireAuth(() =>
-                  toggleSubscribe({ channelId: video.channelId, videoId: video.id })
-                )
+                requireAuth(async () => {
+                  try {
+                    await toggleSubscribe({
+                      channelId: video.channelId,
+                      videoId: video.id,
+                    }).unwrap();
+                  } catch (err) {
+                    dispatch(
+                      addToast({
+                        message: getApiErrorMessage(err, 'Subscription update failed'),
+                        type: 'error',
+                      })
+                    );
+                  }
+                })
               }
               style={[
                 styles.subBtn,
@@ -419,7 +487,18 @@ export default function WatchScreen() {
         >
           <TouchableOpacity
             onPress={() =>
-              requireAuth(() => toggleLike({ videoId: video.id, isLike: true }))
+              requireAuth(async () => {
+                try {
+                  await toggleLike({ videoId: video.id, isLike: true }).unwrap();
+                } catch (err) {
+                  dispatch(
+                    addToast({
+                      message: getApiErrorMessage(err, 'Could not update reaction'),
+                      type: 'error',
+                    })
+                  );
+                }
+              })
             }
             style={[
               styles.actionPill,
@@ -442,7 +521,18 @@ export default function WatchScreen() {
 
           <TouchableOpacity
             onPress={() =>
-              requireAuth(() => toggleLike({ videoId: video.id, isLike: false }))
+              requireAuth(async () => {
+                try {
+                  await toggleLike({ videoId: video.id, isLike: false }).unwrap();
+                } catch (err) {
+                  dispatch(
+                    addToast({
+                      message: getApiErrorMessage(err, 'Could not update reaction'),
+                      type: 'error',
+                    })
+                  );
+                }
+              })
             }
             style={[
               styles.actionPill,
@@ -464,7 +554,20 @@ export default function WatchScreen() {
           </TouchableOpacity>
 
           <TouchableOpacity
-            onPress={() => requireAuth(() => toggleWatchLater(video.id))}
+            onPress={() =>
+              requireAuth(async () => {
+                try {
+                  await toggleWatchLater(video.id).unwrap();
+                } catch (err) {
+                  dispatch(
+                    addToast({
+                      message: getApiErrorMessage(err, 'Watch Later update failed'),
+                      type: 'error',
+                    })
+                  );
+                }
+              })
+            }
             style={[
               styles.actionPill,
               {
@@ -605,17 +708,7 @@ export default function WatchScreen() {
                 </View>
                 {canDelete && (
                   <TouchableOpacity
-                    onPress={() =>
-                      Alert.alert('Delete Comment', 'Remove this comment?', [
-                        { text: 'Cancel', style: 'cancel' },
-                        {
-                          text: 'Delete',
-                          style: 'destructive',
-                          onPress: () =>
-                            deleteComment({ commentId: c.id, videoId: video.id }),
-                        },
-                      ])
-                    }
+                    onPress={() => setPendingDeleteCommentId(c.id)}
                     hitSlop={8}
                   >
                     <Trash2 size={15} color={theme.textMuted} />
@@ -649,6 +742,33 @@ export default function WatchScreen() {
         videoId={video.id}
         onClose={() => setPlaylistModalOpen(false)}
       />
+
+      <ConfirmModal
+        visible={pendingDeleteCommentId !== null}
+        title="Delete Comment"
+        message="Are you sure you want to remove this comment?"
+        confirmLabel="Delete"
+        loading={deletingComment}
+        onConfirm={async () => {
+          if (pendingDeleteCommentId === null) return;
+          try {
+            await deleteComment({
+              commentId: pendingDeleteCommentId,
+              videoId: video.id,
+            }).unwrap();
+            setPendingDeleteCommentId(null);
+            dispatch(addToast({ message: 'Comment deleted', type: 'info' }));
+          } catch (err) {
+            dispatch(
+              addToast({
+                message: getApiErrorMessage(err, 'Could not delete comment'),
+                type: 'error',
+              })
+            );
+          }
+        }}
+        onCancel={() => setPendingDeleteCommentId(null)}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -663,30 +783,6 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   media: { width: '100%', height: '100%' },
-  seekLeft: {
-    position: 'absolute',
-    left: 0,
-    top: 44,
-    bottom: 44,
-    width: '28%',
-  },
-  seekRight: {
-    position: 'absolute',
-    right: 0,
-    top: 44,
-    bottom: 44,
-    width: '28%',
-  },
-  seekBadge: {
-    position: 'absolute',
-    alignSelf: 'center',
-    top: '42%',
-    backgroundColor: 'rgba(0,0,0,0.75)',
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 999,
-  },
-  seekBadgeText: { color: '#FFFFFF', fontWeight: '800', fontSize: 14 },
   topOverlay: {
     position: 'absolute',
     top: 10,
@@ -721,13 +817,21 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
   },
+  channelTap: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
   avatar: {
     width: 38,
     height: 38,
     borderRadius: 19,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
+  avatarImg: { width: '100%', height: '100%' },
   avatarText: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
   channelName: { fontSize: 15, fontWeight: '700' },
   subCount: { fontSize: 12 },

@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using System.Threading.RateLimiting;
 using Azure.Identity;
@@ -35,8 +36,13 @@ builder.Services.AddProblemDetails();
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-    options.KnownIPNetworks.Clear();
-    options.KnownProxies.Clear();
+    options.ForwardLimit = 1;
+    // Trust only loopback and RFC1918/link-local reverse proxies (e.g. Azure App Service frontend load balancer),
+    // preventing arbitrary internet clients from spoofing X-Forwarded-For to bypass rate limits.
+    options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("10.0.0.0"), 8));
+    options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("172.16.0.0"), 12));
+    options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("192.168.0.0"), 16));
+    options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("169.254.0.0"), 16));
 });
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
@@ -53,6 +59,9 @@ builder.Services.AddIdentityCore<AppUser>(options =>
     options.Password.RequireLowercase = false;
     options.Password.RequireUppercase = false;
     options.Password.RequireNonAlphanumeric = false;
+    options.Lockout.AllowedForNewUsers = true;
+    options.Lockout.MaxFailedAccessAttempts = 5;
+    options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(10);
 })
 .AddRoles<AppRole>()
 .AddEntityFrameworkStores<AppDbContext>()
@@ -81,7 +90,10 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         {
             OnMessageReceived = context =>
             {
-                if (string.IsNullOrEmpty(context.Token) &&
+                var hasBearerHeader = context.Request.Headers.Authorization.ToString()
+                    .StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase);
+                if (!hasBearerHeader &&
+                    string.IsNullOrEmpty(context.Token) &&
                     context.Request.Cookies.TryGetValue("vidpulse_access", out var cookieToken) &&
                     !string.IsNullOrWhiteSpace(cookieToken))
                 {
@@ -130,7 +142,9 @@ builder.Services.AddSingleton<BackgroundEmailService>();
 builder.Services.AddSingleton<IBackgroundEmailQueue>(sp => sp.GetRequiredService<BackgroundEmailService>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<BackgroundEmailService>());
 builder.Services.AddSingleton<IJwtTokenService, JwtTokenService>();
+builder.Services.AddHostedService<RefreshTokenCleanupService>();
 builder.Services.AddSingleton<SseNotificationBroker>();
+builder.Services.AddSingleton<IPlaybackTokenService, PlaybackTokenService>();
 builder.Services.AddScoped<IMediaStorageService, MediaStorageService>();
 builder.Services.AddSingleton<HlsTranscodingService>();
 builder.Services.AddSingleton<IHlsTranscodeQueue>(sp => sp.GetRequiredService<HlsTranscodingService>());
@@ -183,6 +197,15 @@ builder.Services.AddRateLimiter(options =>
             SegmentsPerWindow = 4,
             QueueLimit = 0
         }));
+
+    options.AddPolicy("notifications", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        GetClientIp(ctx),
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 30,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        }));
 });
 
 builder.Services.Configure<FormOptions>(options =>
@@ -199,23 +222,45 @@ var app = builder.Build();
 app.UseForwardedHeaders();
 app.UseExceptionHandler();
 app.UseHttpsRedirection();
+app.UseStaticFiles();
 app.UseCors("Frontend");
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapGet("/health", (IEmailService emailService, IConfiguration config) => Results.Ok(new
+app.MapGet("/health", async (AppDbContext db, IEmailService emailService, IConfiguration config, CancellationToken ct) =>
 {
-    status = "Healthy",
-    app = "VidPulse.Api",
-    architecture = "Feature-First Vertical Slice (.NET 10 Minimal APIs)",
-    cloud = "Azure",
-    sseEnabled = true,
-    emailProvider = emailService.ActiveProvider,
-    emailConfigured = emailService.IsConfigured,
-    blobConfigured = !string.IsNullOrWhiteSpace(config["AzureBlobSettings:ServiceUri"]) ||
-                     !string.IsNullOrWhiteSpace(config["AzureBlobSettings:ConnectionString"])
-}));
+    bool dbConnected;
+    try
+    {
+        dbConnected = await db.Database.CanConnectAsync(ct);
+    }
+    catch
+    {
+        dbConnected = false;
+    }
+
+    var payload = new
+    {
+        status = dbConnected ? "Healthy" : "Unhealthy",
+        database = dbConnected ? "Connected" : "Unreachable",
+        app = "VidPulse.Api",
+        architecture = "Feature-First Vertical Slice (.NET 10 Minimal APIs)",
+        cloud = "Azure",
+        sseEnabled = true,
+        emailProvider = emailService.ActiveProvider,
+        emailConfigured = emailService.IsConfigured,
+        blobConfigured = !string.IsNullOrWhiteSpace(config["AzureBlobSettings:ServiceUri"]) ||
+                         !string.IsNullOrWhiteSpace(config["AzureBlobSettings:ConnectionString"]),
+        privateBlobContainer = config["AzureBlobSettings:PrivateVideosContainer"] ?? "vidpulse-private-videos",
+        saasWorkspacesEnabled = true,
+        billingMode = string.IsNullOrWhiteSpace(config["Stripe:SecretKey"]) ? "SandboxSignedWebhook" : "Stripe"
+    };
+
+    return dbConnected
+        ? Results.Ok(payload)
+        : Results.Json(payload, statusCode: StatusCodes.Status503ServiceUnavailable);
+});
 
 app.MapFeatureEndpoints();
 
@@ -227,13 +272,21 @@ using (var scope = app.Services.CreateScope())
         var db = sp.GetRequiredService<AppDbContext>();
         var userManager = sp.GetRequiredService<UserManager<AppUser>>();
         var roleManager = sp.GetRequiredService<RoleManager<AppRole>>();
-        await DatabaseInitializer.InitializeAsync(db, userManager, roleManager);
+        var seedDemoAccounts = builder.Configuration.GetValue("Security:SeedDemoAccounts", true);
+        await DatabaseInitializer.InitializeAsync(db, userManager, roleManager, seedDemoAccounts);
     }
     catch (Exception ex)
     {
         var logger = sp.GetRequiredService<ILogger<Program>>();
-        logger.LogError(ex, "Database initialization failed.");
+        logger.LogCritical(ex, "Database initialization failed.");
+        if (!builder.Environment.IsDevelopment() &&
+            !builder.Configuration.GetValue("Database:IgnoreInitFailure", false))
+        {
+            throw;
+        }
     }
 }
 
 app.Run();
+
+public partial class Program { }

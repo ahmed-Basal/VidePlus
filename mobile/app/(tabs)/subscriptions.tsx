@@ -3,17 +3,24 @@ import {
   ActivityIndicator,
   FlatList,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
+  TouchableOpacity,
   View,
 } from 'react-native';
+import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Radio } from 'lucide-react-native';
 import { EmptyState } from '@/components/EmptyState';
 import { VideoFeedSkeleton } from '@/components/LoadingSkeleton';
 import { VideoCard } from '@/components/VideoCard';
-import { useGetSubscriptionsFeedQuery } from '@/store/api/vidpulseApi';
+import { resolveMediaUrl } from '@/lib/format';
+import {
+  useGetSubscribedChannelsQuery,
+  useGetSubscriptionsFeedQuery,
+} from '@/store/api/vidpulseApi';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { startVideo } from '@/store/slices/playerSlice';
 import { useTheme } from '@/theme/useTheme';
@@ -25,6 +32,7 @@ export default function SubscriptionsScreen() {
   const insets = useSafeAreaInsets();
   const dispatch = useAppDispatch();
   const user = useAppSelector((s) => s.auth.user);
+  const apiBaseUrl = useAppSelector((s) => s.ui.apiBaseUrl);
   const playerMode = useAppSelector((s) => s.player.mode);
 
   const [page, setPage] = useState(1);
@@ -34,6 +42,8 @@ export default function SubscriptionsScreen() {
     { page, pageSize: 12 },
     { skip: !user }
   );
+  const { data: channelsData, refetch: refetchChannels } =
+    useGetSubscribedChannelsQuery(undefined, { skip: !user });
 
   useEffect(() => {
     if (!data?.items) return;
@@ -109,9 +119,58 @@ export default function SubscriptionsScreen() {
             onRefresh={() => {
               setPage(1);
               refetch();
+              refetchChannels();
             }}
             tintColor={theme.primary}
           />
+        }
+        ListHeaderComponent={
+          channelsData && channelsData.items.length > 0 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.channelsStrip}
+            >
+              {channelsData.items.map((ch) => {
+                const avatarUri = ch.avatarUrl
+                  ? resolveMediaUrl(ch.avatarUrl, apiBaseUrl)
+                  : '';
+                return (
+                  <TouchableOpacity
+                    key={ch.id}
+                    onPress={() => router.push(`/channel/${ch.id}` as never)}
+                    style={styles.channelChip}
+                    activeOpacity={0.8}
+                  >
+                    <View
+                      style={[
+                        styles.channelAvatar,
+                        { backgroundColor: theme.primary, borderColor: theme.border },
+                      ]}
+                    >
+                      {avatarUri ? (
+                        <Image
+                          source={{ uri: avatarUri }}
+                          style={styles.channelAvatarImg}
+                          contentFit="cover"
+                        />
+                      ) : (
+                        <Text style={styles.channelAvatarText}>
+                          {ch.name.charAt(0).toUpperCase()}
+                        </Text>
+                      )}
+                    </View>
+                    <Text
+                      style={[styles.channelChipName, { color: theme.textSecondary }]}
+                      numberOfLines={1}
+                    >
+                      {ch.name}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          ) : undefined
         }
         renderItem={({ item }) => (
           <VideoCard video={item} onPress={() => handleOpenVideo(item)} />
@@ -159,4 +218,18 @@ const styles = StyleSheet.create({
   countPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
   countText: { fontSize: 12, fontWeight: '600' },
   list: { padding: 16 },
+  channelsStrip: { gap: 14, paddingBottom: 16 },
+  channelChip: { width: 68, alignItems: 'center', gap: 6 },
+  channelAvatar: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    borderWidth: 1,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  channelAvatarImg: { width: '100%', height: '100%' },
+  channelAvatarText: { color: '#FFFFFF', fontSize: 18, fontWeight: '800' },
+  channelChipName: { fontSize: 11, fontWeight: '600', textAlign: 'center' },
 });

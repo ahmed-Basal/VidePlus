@@ -1,7 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   StyleSheet,
   Text,
@@ -11,7 +10,9 @@ import {
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { History, Trash2 } from 'lucide-react-native';
+import { ConfirmModal } from '@/components/ConfirmModal';
 import { EmptyState } from '@/components/EmptyState';
+import { getApiErrorMessage } from '@/lib/errors';
 import {
   formatDuration,
   formatRelativeDate,
@@ -36,21 +37,40 @@ export default function HistoryScreen() {
   const { data, isLoading, refetch } = useGetHistoryQuery();
   const [removeItem] = useRemoveHistoryItemMutation();
   const [clearAll, { isLoading: clearing }] = useClearHistoryMutation();
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
   const items = data?.items ?? [];
 
   const handleClearAll = () => {
-    Alert.alert('Clear Watch History', 'Remove all videos from your history?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Clear All',
-        style: 'destructive',
-        onPress: async () => {
-          await clearAll().unwrap();
-          dispatch(addToast({ message: 'Watch history cleared', type: 'info' }));
-        },
-      },
-    ]);
+    setConfirmClearOpen(true);
+  };
+
+  const executeClearAll = async () => {
+    try {
+      await clearAll().unwrap();
+      setConfirmClearOpen(false);
+      dispatch(addToast({ message: 'Watch history cleared', type: 'info' }));
+    } catch (err) {
+      dispatch(
+        addToast({
+          message: getApiErrorMessage(err, 'Failed to clear history'),
+          type: 'error',
+        })
+      );
+    }
+  };
+
+  const handleRemoveItem = async (videoId: number) => {
+    try {
+      await removeItem(videoId).unwrap();
+    } catch (err) {
+      dispatch(
+        addToast({
+          message: getApiErrorMessage(err, 'Failed to remove item'),
+          type: 'error',
+        })
+      );
+    }
   };
 
   return (
@@ -117,9 +137,19 @@ export default function HistoryScreen() {
                     >
                       {item.title}
                     </Text>
-                    <Text style={[styles.sub, { color: theme.textMuted }]}>
-                      {item.channelName} • {formatViews(item.views)} views
-                    </Text>
+                    <TouchableOpacity
+                      onPress={() =>
+                        router.push(`/channel/${item.channelId}` as never)
+                      }
+                      activeOpacity={0.7}
+                    >
+                      <Text style={[styles.sub, { color: theme.textSecondary, fontWeight: '600' }]}>
+                        {item.channelName}{' '}
+                        <Text style={{ color: theme.textMuted, fontWeight: '400' }}>
+                          • {formatViews(item.views)} views
+                        </Text>
+                      </Text>
+                    </TouchableOpacity>
                     <Text style={[styles.sub, { color: theme.textMuted }]}>
                       {item.progressSeconds > 0
                         ? `Resumes at ${formatDuration(item.progressSeconds)}`
@@ -130,7 +160,7 @@ export default function HistoryScreen() {
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  onPress={() => removeItem(item.videoId)}
+                  onPress={() => void handleRemoveItem(item.videoId)}
                   hitSlop={8}
                   style={styles.deleteBtn}
                 >
@@ -148,6 +178,16 @@ export default function HistoryScreen() {
           }
         />
       )}
+
+      <ConfirmModal
+        visible={confirmClearOpen}
+        title="Clear Watch History"
+        message="Remove all videos and resume positions from your watch history?"
+        confirmLabel="Clear All"
+        loading={clearing}
+        onConfirm={executeClearAll}
+        onCancel={() => setConfirmClearOpen(false)}
+      />
     </View>
   );
 }

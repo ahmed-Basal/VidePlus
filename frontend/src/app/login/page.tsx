@@ -18,6 +18,9 @@ const loginSchema = z.object({
 
 type LoginFormValues = z.infer<typeof loginSchema>;
 
+const DEMO_LOGIN_ENABLED =
+  process.env.NEXT_PUBLIC_ENABLE_DEMO_LOGIN !== "false";
+
 export default function LoginPage() {
   const router = useRouter();
   const setUser = useAuthStore((s) => s.setUser);
@@ -42,7 +45,13 @@ export default function LoginPage() {
       setAuthSession(res);
       setUser(res.user);
       addToast(`Welcome back, ${res.user.name}!`, "success");
-      router.push("/");
+      const next =
+        typeof window !== "undefined"
+          ? new URLSearchParams(window.location.search).get("next")
+          : null;
+      const safeNext =
+        next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+      router.push(safeNext);
     } catch (err) {
       setError("root", {
         message: err instanceof Error ? err.message : "Invalid credentials",
@@ -88,7 +97,7 @@ export default function LoginPage() {
             </label>
             <input
               {...register("identifier")}
-              placeholder="admin@vidpulse.com"
+              placeholder="you@example.com or username"
               className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm text-white focus:border-red-500 focus:outline-none"
             />
             {errors.identifier && (
@@ -133,7 +142,8 @@ export default function LoginPage() {
           </button>
         </form>
 
-        {/* Demo quick-fill & 1-tap login */}
+        {/* Demo quick-fill & 1-tap login (gated via NEXT_PUBLIC_ENABLE_DEMO_LOGIN) */}
+        {DEMO_LOGIN_ENABLED && (
         <div className="mt-6 border-t border-zinc-800 pt-4">
           <p className="mb-2.5 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
             Demo Accounts (Auto-Fill or 1-Tap Quick Login)
@@ -188,6 +198,7 @@ export default function LoginPage() {
             ))}
           </div>
         </div>
+        )}
 
         <p className="mt-5 text-center text-xs text-zinc-400">
           Don&apos;t have an account?{" "}

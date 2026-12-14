@@ -5,7 +5,7 @@
 <h1>VidPulse (VidePlus)</h1>
 
 <p>
-  <strong>A production-grade, cross-platform video streaming &amp; creator studio platform (Web + Native Android Mobile) built with .NET 10 Vertical Slices, Next.js 15, and React Native + Expo (Redux Toolkit + RTK Query + MobX) — live 100% at $0/month.</strong>
+  <strong>A production-grade, multi-tenant B2B Video Hosting &amp; Private Learning SaaS + cross-platform Creator Studio (Web + Native Android Mobile) built with .NET 10 Vertical Slices, Next.js 15, and React Native + Expo (Redux Toolkit + RTK Query + MobX) — live 100% at $0/month.</strong>
 </p>
 
 <p>
@@ -18,13 +18,14 @@
   <a href="https://learn.microsoft.com/ef/core/"><img src="docs/assets/badges/azure-sql.svg" alt="Azure SQL EF Core 10" /></a>
   <a href="#configuring-email-delivery-on-azure-gmail-smtp--free-or-brevo-rest-api-v3"><img src="docs/assets/badges/email.svg" alt="Email Gmail SMTP + Brevo" /></a>
   <a href="https://ffmpeg.org/"><img src="docs/assets/badges/streaming.svg" alt="HLS and HTTP 206" /></a>
-  <img src="docs/assets/badges/xunit.svg" alt="15/15 xUnit Tests Passing" />
-  <img src="docs/assets/badges/playwright.svg" alt="8/8 Playwright E2E Passing" />
+  <img src="docs/assets/badges/xunit.svg" alt="31/31 xUnit Tests Passing" />
+  <img src="docs/assets/badges/playwright.svg" alt="11/11 Playwright E2E Passing" />
   <a href="LICENSE"><img src="docs/assets/badges/license.svg" alt="MIT License" /></a>
 </p>
 
 <p>
   <a href="#live-demo-azure-free-tier">Live Demo</a> •
+  <a href="#b2b-private-workspaces--commercial-saas-specs-007--008">B2B Learning SaaS</a> •
   <a href="#engineering-challenges--how-they-were-solved">Engineering Challenges</a> •
   <a href="#azure-cloud-deployment-0mo-free-architecture">Azure Deploy ($0/mo)</a> •
   <a href="#product-capabilities-at-a-glance">Capabilities</a> •
@@ -49,7 +50,7 @@ VidPulse is deployed end-to-end on **Microsoft Azure** using a **$0/month** free
 | **Android Native APK (Standalone Release)** | https://github.com/ahmed-Basal/VidePlus/releases/latest/download/VidPulse-Android.apk | **GitHub Releases ($0/mo)** — signed `VidPulse-Android.apk` built via Gradle (`arm64-v8a` + `armeabi-v7a`) |
 | **Backend API (.NET 10 Vertical Slices)** | https://vidpulse-ahmed.azurewebsites.net/health | Azure App Service Linux (`DOTNETCORE\|10.0`, **F1 Free**, Italy North, System Managed Identity) |
 | **Database** | `vidpulse-sql-in26` / `vidpulsedb` | Azure SQL Serverless **Free Offer** (`GP_S_Gen5`, AutoPause + automatic schema bootstrap) |
-| **Media Storage** | `stvidpulseas26` (`vidpulse-videos`, `vidpulse-thumbnails`) | Azure Blob Storage (`Standard_LRS`, Germany West Central, SHA-256 deduplication) |
+| **Media Storage** | `stvidpulseas26` (`vidpulse-videos`, `vidpulse-thumbnails`, **`vidpulse-private-videos`**) | Azure Blob Storage (`Standard_LRS`, SHA-256 deduplication, **`PublicAccessType.None` + User Delegation SAS & Write SAS**) |
 | **Secrets & Telemetry** | `kv-vidpulse-as26` · `appi-vidpulse` | Azure Key Vault (RBAC Managed Identity) + Application Insights / OpenTelemetry |
 | **Transactional Email** | Brevo REST API v3 (`/v3/smtp/email`) | Welcome + Soft Verification, Password Reset, and background comment/upload alerts |
 
@@ -59,8 +60,8 @@ VidPulse is deployed end-to-end on **Microsoft Azure** using a **$0/month** free
 
 | Role | Username | Email | Password | Capabilities |
 | :--- | :--- | :--- | :--- | :--- |
-| **Admin** | `admin` | `adminexample@gmail.com` | `password123` | Full RBAC console (`/admin`), user roles, categories CRUD, email delivery test, delete any comment/video, Creator Studio |
-| **Creator (`User`)** | `johan` | `johan@gmail.com` | `johan123` | Upload videos to Azure Blob, Studio analytics, comments, playlists, watch history, live SSE notifications |
+| **Admin** | `admin` | `adminexample@gmail.com` | `password123` | Full RBAC & **SaaS Tenants Governance** console (`/admin` — MRR, plan overrides, `403` suspend kill switch), user roles, categories CRUD, email delivery test, delete any comment/video, Creator Studio |
+| **Creator (`User`)** | `johan` | `johan@gmail.com` | `johan123` | Private Workspaces Owner, Upload public/private videos to Azure Blob, Courses & Progress CSV, Studio analytics, comments, playlists, watch history, live SSE notifications |
 | **Moderator** | `mary` | `mary@gmail.com` | `Mary@123` | Comment moderation (delete any user's comment) + Creator Studio (blocked from `/admin`) |
 | **Guest** | — | *(no login)* | — | Browse Home Feed, search, filter, watch & stream videos (blocked `401` on all mutations & private routes) |
 
@@ -68,9 +69,24 @@ VidPulse is deployed end-to-end on **Microsoft Azure** using a **$0/month** free
 
 ---
 
+## B2B Private Workspaces & Commercial SaaS (Specs `007` & `008`)
+
+Beyond public video streaming, **VidPulse** operates as a **Commercial Multi-Tenant Video Hosting & Private Learning SaaS** (comparable to Vimeo Enterprise / Wistia Channels / Kajabi) engineered via [GitHub Spec Kit](.specify/README.md):
+
+- **Isolated Multi-Tenant Workspaces (`/workspaces`, `/workspace`)**: Role-based tenant access (`Owner`, `Instructor`, `Learner`), strict cross-tenant isolation returning **`404 Not Found`** (anti-enumeration), atomic SHA-256 invite tokens (`/invite`), and optional `AllowedEmailDomain` restrictions.
+- **Zero-Leak Private Media & Signed Playback**: Private workspace videos are stored in a non-public Azure Blob container (`PublicAccessType.None`) and `private://videos/` outside `wwwroot/`. Playback requires short-lived **HMAC-SHA256 grants** (`POST /api/videos/{id}/playback-grant`) + **Azure User Delegation SAS** (or signed proxy stream) with a **dynamic learner-email watermark** overlay.
+- **Commercial Plan Catalog & Verified Billing Webhooks**:
+  - **Free** (`$0/mo` · `500 MB` storage · `5` seats) · **Team** (`$29/mo` · `2 GB` storage · `50` seats) · **Academy** (`$99/mo` · `10 GB` storage · `500` seats).
+  - Self-service tier tampering is blocked (Plan Lock); upgrades go through `POST /api/workspaces/{id}/billing/checkout` and are applied only by `POST /api/webhooks/billing` after constant-time (`FixedTimeEquals`) **HMAC-SHA256** verification and deduplication in `ProcessedWebhookEvents`.
+  - **`402 Payment Required`** gates enforce `MaxSeats` on invite acceptance, `StorageQuotaBytes` on upload, and paid features (CSV progress export, `AllowedEmailDomain`, custom branding, `AllowedEmbedDomains`).
+- **Ordered Courses, Progress (`>= 90%`), Scheduled Drip & Certificates (`/certificate`)**: Ordered course playlists track automatic `>= 90%` lesson completion, export formula-safe CSV reports, support future lesson scheduling (`PublishAtUtc`), and issue publicly verifiable completion certificates (`VP-XXXX-XXXX`).
+- **White-Label Branding, Domain-Restricted Embeds & Compliance Audit Logs**: Custom logo/primary color, `Content-Security-Policy: frame-ancestors` embed enforcement (`GET /api/videos/{id}/embed-config`), Direct-to-Blob Write SAS upload sessions, immutable `WorkspaceAuditLogs`, and Platform Admin **SaaS Tenants** governance (MRR tracking + instant **`403`** tenant suspension kill switch).
+
+---
+
 ## Engineering Challenges & How They Were Solved
 
-Building and deploying a video streaming platform across local development and a strict **$0/month Azure Student subscription** surfaced seven real-world engineering challenges:
+Building and deploying a multi-tenant video SaaS across local development and a strict **$0/month Azure Student subscription** surfaced nine real-world engineering challenges:
 
 | Engineering Challenge | Root Cause / Risk | Solution Implemented |
 | :--- | :--- | :--- |
@@ -81,6 +97,8 @@ Building and deploying a video streaming platform across local development and a
 | **5. Reliable Transactional Emails on Azure (Brevo)** | Outbound SMTP ports (25/587) are frequently throttled or blocked on cloud PaaS plans, and synchronous email calls slow down comment/upload fan-out. | Integrated **Brevo REST API v3** over HTTPS (`443`) using `IHttpClientFactory`, reading `Brevo--ApiKey` from **Azure Key Vault**. Auth flows (Welcome + Soft Email Verification, Forgot/Reset Password) return structured delivery status, while comment & subscriber upload alerts dispatch asynchronously via a bounded `Channel<QueuedNotificationEmail>` background worker (`BackgroundEmailService`). |
 | **6. Upload Hardening & Storage Deduplication** | Accepting raw `IFormFile` uploads by extension alone allows executable spoofing (e.g., `.exe` renamed to `.mp4`) and wastes cloud storage on duplicate files. | Enforced **magic-byte signature inspection** (`ftyp`, EBML, PNG/JPEG/WebP headers), 100 MB request limits, **SHA-256 content-hash deduplication** in Azure Blob Storage (`stvidpulseas26`), and partitioned sliding/fixed-window **Rate Limiting** (`429 Too Many Requests` + `Retry-After`) on auth, uploads, and mutations. |
 | **7. Atomic Concurrency & Pre-Existing Azure SQL Evolution** | Read-modify-write view increments race under load, and evolving schemas on pre-existing Azure SQL tables breaks naive `EnsureCreated()`. | Used EF Core `ExecuteUpdateAsync` for atomic `Views = Views + 1` updates and idempotent `OBJECT_ID` / `COL_LENGTH` startup schema checks (`DatabaseInitializer.EnsureSchemaAsync`) that safely add new tables/columns without data loss. |
+| **8. Multi-Tenant Media Isolation & Signed Playback** | Serving private academy lessons from a public Blob container or `wwwroot/` lets anyone share raw URLs across tenants. | Provisioned a dedicated **`PublicAccessType.None`** private container (`vidpulse-private-videos`) + local `private://videos/` outside `wwwroot/`, enforced `404` anti-enumeration in `WorkspaceAccessHelper`, and issued short-lived **HMAC-SHA256** playback grants + **Azure User Delegation SAS** + dynamic email watermarks. |
+| **9. Retrying Execution Strategy vs. Idempotent Billing Transactions** | Enabling `EnableRetryOnFailure` for Azure SQL Serverless transient faults causes explicit `BeginTransactionAsync` calls (billing webhooks, atomic invites, workspace deletion) to throw `InvalidOperationException`, while webhook retries risk double-processing. | Wrapped every multi-step transaction in `db.Database.CreateExecutionStrategy().ExecuteAsync(...)`, verified billing webhooks with constant-time `CryptographicOperations.FixedTimeEquals` HMAC-SHA256, and deduplicated event IDs atomically via a unique `ProcessedWebhookEvents` ledger. |
 
 ---
 
@@ -114,7 +132,7 @@ flowchart LR
 ### Automated CI/CD (GitHub Actions)
 
 Every push to `master` runs [`.github/workflows/deploy-azure.yml`](.github/workflows/deploy-azure.yml) with two parallel jobs:
-1. **`deploy-backend`**: Restores .NET 10, runs all **13 xUnit tests**, publishes `VidPulse.Api`, and deploys to `vidpulse-ahmed`.
+1. **`deploy-backend`**: Restores .NET 10, runs all **31 xUnit tests**, publishes `VidPulse.Api`, and deploys to `vidpulse-ahmed`.
 2. **`deploy-frontend`**: Installs Node 22 dependencies, exports the static Next.js 15 build (`NEXT_PUBLIC_API_URL=https://vidpulse-ahmed.azurewebsites.net`), bundles `server.mjs` + `out/`, and deploys to `vidpulse-web-ahmed`.
 
 ### Configuring Email Delivery on Azure (Gmail SMTP — Free, or Brevo REST API v3)
@@ -144,7 +162,9 @@ Verify live delivery with an Admin token via `POST /api/admin/email/test` (`{"to
 
 | Capability | Implementation |
 | :--- | :--- |
-| **Feature-First Vertical Slices** | Zero MVC controllers or MediatR overhead — 8 self-contained slices auto-discovered via `IEndpoint` over a single `AppDbContext`. |
+| **Feature-First Vertical Slices** | Zero MVC controllers or MediatR overhead — **10 self-contained slices** (incl. `Workspaces` & `Billing`) auto-discovered via `IEndpoint` over a single `AppDbContext`. |
+| **B2B Private Workspaces & Learning SaaS** | Multi-tenant workspaces (`Owner`/`Instructor`/`Learner`), `404` isolation, private Blob storage + HMAC-SHA256 / User Delegation SAS playback + dynamic watermark, ordered courses (`>= 90%` completion), scheduled drip (`PublishAtUtc`), formula-safe CSV export, and verifiable `/certificate` issuance. |
+| **Commercial Billing, Gating & Governance** | Plan tier catalog (`Free`/`Team`/`Academy`), Checkout + HMAC-SHA256 idempotent webhook, `402` seat/quota/feature gates, immutable `WorkspaceAuditLogs`, white-label branding & CSP `frame-ancestors` embeds, and Admin **SaaS Tenants** MRR & `403` suspension kill switch. |
 | **Adaptive HLS & HTTP 206 Streaming** | FFmpeg `360p`/`720p` adaptive HLS (`hls.js`) when FFmpeg is present; seamless HTTP 206 byte-range seeking directly from Azure Blob Storage on Azure Free F1. |
 | **Real-Time SSE Notifications** | `SseNotificationBroker` (`System.Threading.Channels`) + SQL persistence + 30s single-use tickets + 20s keepalives push live upload, comment, like, and subscription alerts. |
 | **Brevo Email Workflows** | Branded dark-themed HTML templates for Welcome + Soft Email Verification (with resend banner), Forgot/Reset Password, new comment alerts, and subscriber upload alerts. |
@@ -245,7 +265,8 @@ Try it live right now in your browser or install on Android: [**Open Live Mobile
 | Real-Time SSE Notifications &amp; Brevo Alert Emails | ❌ | ✅ | ✅ | ✅ |
 | Creator Studio (Upload to Azure Blob, Edit/Delete Own Videos, Analytics) | ❌ | ✅ | ✅ | ✅ |
 | Delete Any User's Comment | ❌ | Own / Own Video | ✅ | ✅ |
-| Admin Console (`/admin`, User Roles, Categories, Test Email) | ❌ | ❌ | ❌ | ✅ |
+| Admin Console (`/admin`, User Roles, Categories, SaaS Tenants MRR & `403` Suspend, Test Email) | ❌ | ❌ | ❌ | ✅ |
+| Private Workspaces SaaS (`/workspaces`, `/workspace`, Signed Playback, Courses, Billing, Audit Logs) | ❌ | Tenant Role (`Owner`/`Instructor`/`Learner`) | Tenant Role | ✅ (Full Governance) |
 
 ---
 
@@ -256,22 +277,25 @@ Try it live right now in your browser or install on Android: [**Open Live Mobile
 ```text
 VidePlus/
 ├── .github/workflows/
+│   ├── ci-pr.yml                     # PR Verification: xUnit + Frontend Build + Mobile Typecheck/Jest
+│   ├── build-android-apk.yml         # Signed Android Release APK + GitHub Pages Mobile Demo
 │   └── deploy-azure.yml              # Parallel CI/CD: xUnit + Backend API + Next.js 15 Frontend to Azure
+├── .specify/                         # GitHub Spec Kit (Constitutional specs 000–008 & master task tracker)
 ├── backend/                          # .NET 10 Minimal API (Pure Vertical Slices)
 │   ├── VidPulse.slnx                 # Solution file
 │   ├── src/VidPulse.Api/
-│   │   ├── Common/                   # IEndpoint, Roles, Claims, InputValidation, YouTubeHelper
-│   │   ├── Features/                 # 8 Vertical Slices (Admin, Auth, Channels, History, Interactions, Notifications, Playlists, Videos)
-│   │   ├── Infrastructure/           # Auth (JWT), Data (EF Core), Email (Brevo v3 + Queue), Notifications (SSE), Storage (Azure Blob), Streaming (FFmpeg HLS)
+│   │   ├── Common/                   # IEndpoint, Roles, Claims, InputValidation, WorkspaceAccessHelper, WorkspacePlanCatalog, WorkspaceAuditLogger
+│   │   ├── Features/                 # 10 Vertical Slices (Admin, Auth, Billing, Channels, History, Interactions, Notifications, Playlists, Videos, Workspaces)
+│   │   ├── Infrastructure/           # Auth (JWT + Cleanup), Data (EF Core 16 tables + Migrations), Email (Gmail SMTP / Brevo v3 + Queue), Notifications (SSE), Storage (Public + Private Azure Blob + SAS), Streaming (FFmpeg HLS + PlaybackTokenService)
 │   │   └── Program.cs
-│   └── tests/VidPulse.Tests/         # xUnit Tests (13/13 passing)
+│   └── tests/VidPulse.Tests/         # xUnit + WebApplicationFactory Integration Suite (31/31 passing)
 ├── frontend/                         # Next.js 15 (React 19 + TypeScript + Tailwind + hls.js)
-│   ├── e2e/vidpulse.spec.ts          # Playwright E2E Suite (7/7 passing — local & live Azure)
+│   ├── e2e/vidpulse.spec.ts          # Playwright E2E Suite (11/11 passing — local & live Azure)
 │   ├── public/staticwebapp.config.json
 │   ├── server.mjs                    # Zero-dependency Node 22 static server for Azure App Service Free
 │   ├── src/
-│   │   ├── app/                      # Static pages (/, /watch, /subscriptions, /history, /playlists, /studio, /admin, /login, /register, /forgot-password, /reset-password, /verify-email)
-│   │   ├── components/               # Navbar, EmailVerificationBanner, VideoCard, WatchClient (hls.js), VideoForm, Providers (SSE)
+│   │   ├── app/                      # 24 static pages (/, /watch, /channel, /workspaces, /workspace, /invite, /certificate, /subscriptions, /history, /liked, /playlists, /studio, /settings, /admin, /login, /register, /forgot-password, /reset-password, /verify-email)
+│   │   ├── components/               # Navbar, EmailVerificationBanner, VideoCard, WatchClient (hls.js + watermark), WorkspaceClient, ChannelClient, CommentSection, VideoForm, Providers (SSE)
 │   │   ├── lib/                      # api.ts (Hybrid Auth + Single-Flight Refresh), types.ts
 │   │   └── stores/                   # Zustand stores (auth, notifications, ui)
 │   ├── .env.example
@@ -292,34 +316,46 @@ VidePlus/
 ```
 
 <details>
-<summary><strong>Complete Vertical Slice API Endpoints (8 Slices)</strong></summary>
+<summary><strong>Complete Vertical Slice API Endpoints (10 Slices)</strong></summary>
 
 | Slice | Method &amp; Route | Description |
 | :--- | :--- | :--- |
-| **Auth &amp; Email** | `POST /api/auth/register` · `POST /api/auth/login` · `POST /api/auth/refresh` · `POST /api/auth/logout` · `GET /api/auth/me` · `POST /api/auth/verify-email` · `POST /api/auth/resend-verification` · `POST /api/auth/forgot-password` · `POST /api/auth/reset-password` | Hybrid Cookie + JWT lifecycle, rotating refresh tokens, Brevo verification &amp; password reset (`auth` rate limit) |
-| **Videos &amp; Streaming** | `GET /api/videos` · `GET /api/videos/subscriptions` · `GET /api/videos/{id}` · `GET /api/videos/{id}/stream` · `GET /api/videos/{id}/hls-status` · `GET /api/videos/{id}/hls/{fileName}` · `POST/PUT/DELETE /api/videos` · `POST /api/videos/upload` | Feed, subscriptions feed, watch details, HTTP 206 byte-range stream, HLS manifests/segments, CRUD, magic-byte validated Azure Blob upload |
-| **Interactions** | `POST /api/videos/{id}/like` · `POST /api/videos/{id}/comments` · `DELETE /api/comments/{id}` | Likes/dislikes and comments (triggers SSE + Brevo comment alert email) |
-| **Channels** | `GET /api/channels/me` · `PUT /api/channels/me` · `GET /api/channels/me/videos` · `GET /api/channels/me/analytics` · `POST /api/channels/{id}/subscribe` | Creator Studio profile, video management, SQL analytics, subscriptions |
-| **History** | `GET /api/history` · `POST /api/history/{videoId}` · `DELETE /api/history/{videoId}` · `DELETE /api/history` | DB-persisted watch history &amp; playback resume progress |
-| **Playlists** | `GET /api/playlists` · `GET /api/playlists/{id}` · `POST /api/playlists` · `DELETE /api/playlists/{id}` · `POST/DELETE /api/playlists/{id}/videos` · `POST /api/playlists/watch-later/{videoId}` | Watch Later &amp; custom playlist management |
+| **Auth &amp; Email** | `POST /api/auth/register` · `POST /api/auth/login` · `POST /api/auth/refresh` · `POST /api/auth/logout` · `GET /api/auth/me` · `POST /api/auth/verify-email` · `POST /api/auth/resend-verification` · `POST /api/auth/forgot-password` · `POST /api/auth/reset-password` | Hybrid Cookie + JWT lifecycle, rotating refresh tokens, Brevo/SMTP verification &amp; password reset (`auth` rate limit) |
+| **Videos &amp; Streaming** | `GET /api/videos` · `GET /api/videos/subscriptions` · `GET /api/videos/{id}` · `POST /api/videos/{id}/playback-grant` · `GET /api/videos/{id}/embed-config` · `GET /api/videos/{id}/stream` · `GET /api/videos/{id}/hls-status` · `GET /api/videos/{id}/hls/{fileName}` · `POST/PUT/DELETE /api/videos` · `POST /api/videos/upload` | Public &amp; private workspace feed, scheduled release (`PublishAtUtc`), signed playback grants, CSP `frame-ancestors` embeds, HTTP 206 byte-range &amp; HLS streaming, magic-byte validated Azure Blob upload |
+| **Workspaces (B2B SaaS)** | `GET/POST /api/workspaces` · `GET/PUT/DELETE /api/workspaces/{id}` · `GET/POST/DELETE /api/workspaces/{id}/members` · `POST /api/workspaces/{id}/invites` · `POST /api/workspaces/invites/accept` · `GET/POST /api/workspaces/{id}/courses` · `GET /api/workspaces/{id}/progress` · `GET /api/workspaces/{id}/progress/export` · `GET /api/workspaces/{id}/audit-logs` · `POST /api/workspaces/{id}/uploads/sas` · `POST /api/workspaces/{id}/courses/{courseId}/certificate` · `GET /api/certificates/{code}` | Multi-tenant workspaces, SHA-256 atomic invites, `MaxSeats` &amp; `StorageQuotaBytes`, ordered courses, formula-safe CSV export, immutable audit logs, Direct-to-Blob Write SAS, and verifiable completion certificates |
+| **Billing (SaaS)** | `GET /api/billing/plans` · `POST /api/workspaces/{id}/billing/checkout` · `POST /api/webhooks/billing` | Plan tier catalog (`Free`/`Team`/`Academy`), checkout sessions, and constant-time HMAC-SHA256 verified idempotent billing webhook |
+| **Interactions** | `POST /api/videos/{id}/like` · `POST /api/videos/{id}/comments` · `POST /api/comments/{id}/like` · `DELETE /api/comments/{id}` | Likes/dislikes and threaded nested comments (triggers SSE + alert emails) |
+| **Channels** | `GET /api/channels/me` · `PUT /api/channels/me` · `GET /api/channels/me/videos` · `GET /api/channels/me/analytics` · `GET /api/channels/{handleOrId}` · `POST /api/channels/{id}/subscribe` | Public `@handle` channels, avatars/banners, Creator Studio profile, SQL analytics, subscriptions |
+| **History** | `GET /api/history` · `POST /api/history/{videoId}` · `DELETE /api/history/{videoId}` · `DELETE /api/history` | DB-persisted watch history, playback resume progress, and automatic `>= 90%` course lesson completion |
+| **Playlists** | `GET /api/playlists` · `GET /api/playlists/{id}` · `POST /api/playlists` · `DELETE /api/playlists/{id}` · `POST/DELETE /api/playlists/{id}/videos` · `POST /api/playlists/watch-later/{videoId}` | Watch Later, custom playlists, and ordered workspace courses |
 | **Notifications (SSE)** | `POST /api/notifications/ticket` · `GET /api/notifications/stream` · `GET /api/notifications` · `PATCH /api/notifications/{id}/read` · `PATCH /api/notifications/read-all` | Single-use ticket issuance, live SSE stream, and read-state management |
-| **Admin** | `GET /api/categories` · `GET /api/admin/users` · `PUT /api/admin/users/{id}/roles` · `DELETE /api/admin/users/{id}` · `POST/PUT/DELETE /api/admin/categories` · `POST /api/admin/email/test` | Public categories, RBAC role assignment, category CRUD, and live Brevo test email |
+| **Admin** | `GET /api/categories` · `GET /api/admin/users` · `PUT /api/admin/users/{id}/roles` · `DELETE /api/admin/users/{id}` · `POST/PUT/DELETE /api/admin/categories` · `POST /api/admin/email/test` · `GET /api/admin/tenants` · `POST /api/admin/tenants/{id}/suspend` · `POST /api/admin/tenants/{id}/unsuspend` · `PUT /api/admin/tenants/{id}/plan` | Public categories, RBAC role assignment, Platform **SaaS Tenants** MRR/Suspend/Plan governance, and live email diagnostics |
 
 </details>
 
 <details>
-<summary><strong>Database Schema (ERD — 10 Tables)</strong></summary>
+<summary><strong>Database Schema (ERD — 16 Tables)</strong></summary>
 
 ```mermaid
 erDiagram
     AspNetUsers ||--o| Channals : "owns"
     AspNetUsers ||--o{ Subscriptions : "subscribes"
     AspNetUsers ||--o{ Comments : "posts"
+    AspNetUsers ||--o{ CommentLikes : "likes"
     AspNetUsers ||--o{ LikesDislikes : "reacts"
     AspNetUsers ||--o{ RefreshTokens : "holds"
     AspNetUsers ||--o{ Notifications : "receives"
     AspNetUsers ||--o{ WatchHistories : "tracks"
     AspNetUsers ||--o{ Playlists : "creates"
+    AspNetUsers ||--o{ WorkspaceMembers : "joins"
+    AspNetUsers ||--o{ CourseCertificates : "earns"
+
+    Workspaces ||--o{ WorkspaceMembers : "has"
+    Workspaces ||--o{ WorkspaceInvites : "issues"
+    Workspaces ||--o{ WorkspaceAuditLogs : "records"
+    Workspaces ||--o{ videos : "hosts_private"
+    Workspaces ||--o{ Playlists : "organizes_courses"
+    Workspaces ||--o{ CourseCertificates : "certifies"
 
     Channals ||--o{ videos : "publishes"
     Channals ||--o{ Subscriptions : "receives"
@@ -327,11 +363,20 @@ erDiagram
     Categories ||--o{ videos : "categorizes"
 
     videos ||--o{ Comments : "has"
+    Comments ||--o{ CommentLikes : "receives"
     videos ||--o{ LikesDislikes : "receives"
     videos ||--o{ WatchHistories : "recorded_in"
     videos ||--o{ PlaylistVideos : "saved_in"
 
     Playlists ||--o{ PlaylistVideos : "contains"
+    Playlists ||--o{ CourseCertificates : "awards"
+
+    ProcessedWebhookEvents {
+        int Id PK
+        string EventId UK
+        string EventType
+        datetime ProcessedAtUtc
+    }
 ```
 
 </details>
@@ -412,9 +457,10 @@ Scan the QR code with **Expo Go** on Android or iOS. Powered by **Redux Toolkit 
 
 | Suite | Command | Coverage |
 | :--- | :--- | :--- |
-| **Backend (`xUnit`)** | `dotnet test backend/VidPulse.slnx -c Release` | **15/15 passing** — Vertical slice architecture enforcement, HMAC-SHA512 JWTs, single-use SSE tickets &amp; live push, Gmail SMTP + Brevo REST API v3 email dispatch &amp; DI resolution, `NotificationDto` formatting, magic-byte upload validation, Watch History &amp; Playlists |
-| **End-to-End (`Playwright` — Local)** | `cd frontend && npx playwright test` | **8/8 passing** — Hybrid auth persistence, live SSE indicator, Subscriptions feed, DB Watch History, Watch Later &amp; Playlists CRUD, video upload + streaming, `429` rate limiting + `400` spoofed upload + Forgot Password UI, mobile `375x812` layout, and **full 4-Role RBAC matrix (Guest, Creator, Moderator, Admin)** |
-| **End-to-End (`Playwright` — Live Azure)** | `cd frontend && $env:E2E_BASE_URL="https://vidpulse-web-ahmed.azurewebsites.net"; $env:E2E_API_URL="https://vidpulse-ahmed.azurewebsites.net"; npx playwright test` | Runs the full 8-test Playwright suite directly against the live Azure production deployment |
+| **Backend (`xUnit`)** | `dotnet test backend/VidPulse.slnx -c Release` | **31/31 passing** — Vertical slice architecture enforcement, HMAC-SHA512 JWTs, SSE tickets &amp; live push, Gmail SMTP + Brevo v3 email dispatch, magic-byte upload validation, Watch History &amp; Playlists, Private Workspaces tenant isolation (`404`), HMAC-SHA256 playback grants, Billing Webhooks idempotency, `402` seat/feature gates, `403` tenant suspension, audit logs &amp; verifiable certificates |
+| **End-to-End (`Playwright` — Local)** | `cd frontend && npx playwright test` | **11/11 passing** — Hybrid auth persistence, live SSE indicator, Subscriptions feed, DB Watch History, Watch Later &amp; Playlists CRUD, video upload + HTTP 206/HLS streaming, `429` rate limiting + `400` spoofed upload + Forgot Password UI, mobile `375x812` layout, **4-Role RBAC matrix**, Public `@handle` Channels, **Phase 7 Private Workspace SaaS**, and **Phase 8 Commercial Billing Webhook + `402` Gate + Audit Logs + `403` Suspend + Certificate** |
+| **End-to-End (`Playwright` — Live Azure)** | `cd frontend && $env:E2E_BASE_URL="https://vidpulse-web-ahmed.azurewebsites.net"; $env:E2E_API_URL="https://vidpulse-ahmed.azurewebsites.net"; npx playwright test` | Runs the full 11-test Playwright suite directly against the live Azure production deployment |
+| **Mobile (`Jest` + TypeScript)** | `cd mobile && npm run typecheck && npm test` | **13/13 passing** *(1 opt-in live backend test skipped)* — TypeScript strict check + formatting &amp; media upload unit tests |
 
 ---
 

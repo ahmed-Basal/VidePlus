@@ -5,7 +5,8 @@ import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const OUT_DIR = path.join(__dirname, "out");
+const OUT_DIR = path.resolve(__dirname, "out");
+const OUT_DIR_PREFIX = OUT_DIR.endsWith(path.sep) ? OUT_DIR : `${OUT_DIR}${path.sep}`;
 const PORT = Number(process.env.PORT || process.env.WEBSITES_PORT || 8080);
 
 const MIME_TYPES = {
@@ -44,13 +45,25 @@ function resolveFile(urlPathname) {
   if (/^\/studio\/edit\/\d+\/?$/.test(pathname)) {
     return path.join(OUT_DIR, "studio", "edit", "index.html");
   }
+  if (/^\/channel\/[^/]+\/?$/.test(pathname) || /^\/@[^/]+\/?$/.test(pathname)) {
+    return path.join(OUT_DIR, "channel", "index.html");
+  }
+  if (/^\/workspace\/\d+\/?$/.test(pathname)) {
+    return path.join(OUT_DIR, "workspace", "index.html");
+  }
+  if (/^\/invite\/[^/]+\/?$/.test(pathname)) {
+    return path.join(OUT_DIR, "invite", "index.html");
+  }
+  if (/^\/certificate\/[^/]+\/?$/.test(pathname)) {
+    return path.join(OUT_DIR, "certificate", "index.html");
+  }
 
   const normalized = path.posix.normalize(pathname).replace(/^(\.\.(\/|\\|$))+/, "");
   const cleanRel = normalized.replace(/^\/+/, "");
   const fullPath = path.resolve(OUT_DIR, cleanRel);
 
-  // Prevent directory traversal outside OUT_DIR
-  if (!fullPath.startsWith(OUT_DIR)) return null;
+  // Prevent directory traversal outside OUT_DIR (including sibling prefix dirs like out-backup)
+  if (fullPath !== OUT_DIR && !fullPath.startsWith(OUT_DIR_PREFIX)) return null;
 
   if (fs.existsSync(fullPath) && fs.statSync(fullPath).isFile()) {
     return fullPath;
@@ -77,7 +90,14 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  const parsedUrl = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+  } catch {
+    res.writeHead(400, { "Content-Type": "text/plain" });
+    res.end("Bad Request");
+    return;
+  }
   if (parsedUrl.pathname === "/health") {
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ status: "Healthy", app: "VidPulse.Web", hosting: "Azure App Service Free" }));
@@ -123,14 +143,26 @@ const server = http.createServer((req, res) => {
   const acceptEncoding = String(req.headers["accept-encoding"] || "");
   const shouldGzip = COMPRESSIBLE.has(ext) && acceptEncoding.includes("gzip");
 
+  const readStream = fs.createReadStream(filePath);
+  readStream.on("error", () => {
+    if (!res.headersSent) {
+      res.writeHead(500, { "Content-Type": "text/plain" });
+    }
+    res.end("Internal Server Error");
+  });
+
   if (shouldGzip) {
     headers["Content-Encoding"] = "gzip";
     headers["Vary"] = "Accept-Encoding";
     res.writeHead(statusCode, headers);
-    fs.createReadStream(filePath).pipe(zlib.createGzip()).pipe(res);
+    const gzip = zlib.createGzip();
+    gzip.on("error", () => {
+      if (!res.writableEnded) res.end();
+    });
+    readStream.pipe(gzip).pipe(res);
   } else {
     res.writeHead(statusCode, headers);
-    fs.createReadStream(filePath).pipe(res);
+    readStream.pipe(res);
   }
 });
 

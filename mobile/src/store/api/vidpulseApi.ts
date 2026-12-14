@@ -4,6 +4,7 @@ import type {
   AdminUserDto,
   AuthResponse,
   CategoryDto,
+  ChangePasswordPayload,
   ChannelAnalyticsDto,
   ChannelProfileDto,
   ChannelVideosResponse,
@@ -12,8 +13,14 @@ import type {
   NotificationsResponse,
   PlaylistDetailDto,
   PlaylistSummaryDto,
+  PublicChannelDto,
+  PublicChannelVideosResponse,
   SaveVideoPayload,
+  SessionDto,
+  SubscribedChannelsResponse,
   SubscriptionsFeedResponse,
+  UpdateChannelPayload,
+  UpdateProfilePayload,
   UserDto,
   VideoDetailDto,
   VideoFeedResponse,
@@ -38,11 +45,13 @@ export const vidpulseApi = createApi({
     'Playlists',
     'Playlist',
     'Channel',
+    'PublicChannel',
     'MyVideos',
     'Analytics',
     'Notifications',
     'Categories',
     'AdminUsers',
+    'Sessions',
   ],
   endpoints: (builder) => ({
     // ==================== AUTH ====================
@@ -106,6 +115,48 @@ export const vidpulseApi = createApi({
       { email: string; token: string; newPassword: string }
     >({
       query: (body) => ({ url: '/api/auth/reset-password', method: 'POST', body }),
+    }),
+    updateProfile: builder.mutation<UserDto, UpdateProfilePayload>({
+      query: (body) => ({ url: '/api/users/me', method: 'PUT', body }),
+      async onQueryStarted(_, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(setUser(data));
+        } catch {
+          // Handled by caller
+        }
+      },
+      invalidatesTags: ['Channel', 'PublicChannel', 'Videos'],
+    }),
+    changePassword: builder.mutation<{ message: string }, ChangePasswordPayload>({
+      query: (body) => ({ url: '/api/auth/change-password', method: 'POST', body }),
+      invalidatesTags: ['Sessions'],
+    }),
+    getSessions: builder.query<SessionDto[], string | null | void>({
+      query: (currentRefreshToken) =>
+        currentRefreshToken
+          ? `/api/auth/sessions?currentRefreshToken=${encodeURIComponent(currentRefreshToken)}`
+          : '/api/auth/sessions',
+      providesTags: ['Sessions'],
+    }),
+    revokeSession: builder.mutation<{ success: boolean }, number>({
+      query: (id) => ({ url: `/api/auth/sessions/${id}`, method: 'DELETE' }),
+      invalidatesTags: ['Sessions'],
+    }),
+    revokeOtherSessions: builder.mutation<
+      { revokedCount: number },
+      string | null | void
+    >({
+      query: (currentRefreshToken) => ({
+        url: currentRefreshToken
+          ? `/api/auth/sessions?currentRefreshToken=${encodeURIComponent(currentRefreshToken)}`
+          : '/api/auth/sessions',
+        method: 'DELETE',
+      }),
+      invalidatesTags: ['Sessions'],
+    }),
+    deleteMyAccount: builder.mutation<{ deleted: boolean }, { password: string }>({
+      query: (body) => ({ url: '/api/users/me', method: 'DELETE', body }),
     }),
 
     // ==================== VIDEOS & STREAMING ====================
@@ -267,16 +318,43 @@ export const vidpulseApi = createApi({
     }),
 
     // ==================== CHANNELS & STUDIO ====================
+    getPublicChannel: builder.query<PublicChannelDto, string | number>({
+      query: (idOrHandle) =>
+        `/api/channels/${encodeURIComponent(String(idOrHandle))}`,
+      providesTags: (_r, _e, idOrHandle) => [
+        'PublicChannel',
+        { type: 'PublicChannel', id: String(idOrHandle) },
+      ],
+    }),
+    getPublicChannelVideos: builder.query<
+      PublicChannelVideosResponse,
+      { id: number; sort?: 'newest' | 'views'; page?: number; pageSize?: number }
+    >({
+      query: ({ id, sort = 'newest', page = 1, pageSize = 12 }) =>
+        `/api/channels/${id}/videos?sort=${sort}&page=${page}&pageSize=${pageSize}`,
+      providesTags: ['Videos'],
+    }),
+    getSubscribedChannels: builder.query<SubscribedChannelsResponse, void>({
+      query: () => '/api/subscriptions',
+      providesTags: ['Subscriptions'],
+    }),
     getMyChannel: builder.query<ChannelProfileDto, void>({
       query: () => '/api/channels/me',
       providesTags: ['Channel'],
     }),
     updateMyChannel: builder.mutation<
-      { id: number; name: string; about: string | null },
-      { name: string; about?: string }
+      {
+        id: number;
+        name: string;
+        handle: string | null;
+        about: string | null;
+        avatarUrl: string | null;
+        bannerUrl: string | null;
+      },
+      UpdateChannelPayload
     >({
       query: (body) => ({ url: '/api/channels/me', method: 'PUT', body }),
-      invalidatesTags: ['Channel', 'Analytics', 'Videos'],
+      invalidatesTags: ['Channel', 'PublicChannel', 'Analytics', 'Videos'],
     }),
     getMyVideos: builder.query<
       ChannelVideosResponse,
@@ -331,7 +409,7 @@ export const vidpulseApi = createApi({
           patch?.undo();
         }
       },
-      invalidatesTags: ['Subscriptions'],
+      invalidatesTags: ['Subscriptions', 'PublicChannel'],
     }),
 
     // ==================== WATCH HISTORY ====================
@@ -524,6 +602,12 @@ export const {
   useResendVerificationMutation,
   useForgotPasswordMutation,
   useResetPasswordMutation,
+  useUpdateProfileMutation,
+  useChangePasswordMutation,
+  useGetSessionsQuery,
+  useRevokeSessionMutation,
+  useRevokeOtherSessionsMutation,
+  useDeleteMyAccountMutation,
   useGetVideosFeedQuery,
   useGetSubscriptionsFeedQuery,
   useGetVideoByIdQuery,
@@ -534,6 +618,9 @@ export const {
   useToggleLikeMutation,
   useAddCommentMutation,
   useDeleteCommentMutation,
+  useGetPublicChannelQuery,
+  useGetPublicChannelVideosQuery,
+  useGetSubscribedChannelsQuery,
   useGetMyChannelQuery,
   useUpdateMyChannelMutation,
   useGetMyVideosQuery,

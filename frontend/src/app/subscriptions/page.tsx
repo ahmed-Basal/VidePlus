@@ -4,8 +4,11 @@ import Link from "next/link";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Radio, Tv } from "lucide-react";
-import { apiFetch } from "@/lib/api";
-import type { SubscriptionsFeedResponse } from "@/lib/types";
+import { apiFetch, resolveApiUrl } from "@/lib/api";
+import type {
+  SubscribedChannelsResponse,
+  SubscriptionsFeedResponse,
+} from "@/lib/types";
 import { VideoCard } from "@/components/VideoCard";
 import { useAuthStore } from "@/stores/useAuthStore";
 
@@ -14,12 +17,19 @@ export default function SubscriptionsPage() {
   const authLoading = useAuthStore((s) => s.isLoading);
   const [page, setPage] = useState(1);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["subscriptions", "feed", page],
     queryFn: () =>
       apiFetch<SubscriptionsFeedResponse>(
         `/api/videos/subscriptions?page=${page}&pageSize=12`
       ),
+    enabled: !!user,
+  });
+
+  const { data: channelsData } = useQuery({
+    queryKey: ["subscriptions", "channels"],
+    queryFn: () =>
+      apiFetch<SubscribedChannelsResponse>("/api/subscriptions?page=1&pageSize=30"),
     enabled: !!user,
   });
 
@@ -50,6 +60,7 @@ export default function SubscriptionsPage() {
   }
 
   const items = data?.items ?? [];
+  const subscribedChannels = channelsData?.items ?? [];
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6">
@@ -67,6 +78,39 @@ export default function SubscriptionsPage() {
         </div>
       </div>
 
+      {subscribedChannels.length > 0 && (
+        <div className="mb-6 flex items-center gap-3 overflow-x-auto pb-2">
+          {subscribedChannels.map((ch) => (
+            <Link
+              key={ch.id}
+              href={`/channel?id=${ch.id}`}
+              className="group flex shrink-0 items-center gap-2.5 rounded-full border border-zinc-800 bg-zinc-900/70 pl-1.5 pr-4 py-1.5 hover:border-red-500/50 hover:bg-zinc-800/80 transition"
+            >
+              {ch.avatarUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={resolveApiUrl(ch.avatarUrl)}
+                  alt={ch.name}
+                  className="h-8 w-8 rounded-full object-cover"
+                />
+              ) : (
+                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-red-600 to-rose-700 text-xs font-bold text-white uppercase">
+                  {ch.name.slice(0, 2)}
+                </div>
+              )}
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-zinc-100 group-hover:text-red-400 truncate max-w-[140px]">
+                  {ch.name}
+                </p>
+                <p className="text-[10px] text-zinc-500">
+                  {ch.videoCount} video{ch.videoCount === 1 ? "" : "s"}
+                </p>
+              </div>
+            </Link>
+          ))}
+        </div>
+      )}
+
       {isLoading ? (
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {Array.from({ length: 4 }).map((_, i) => (
@@ -76,6 +120,18 @@ export default function SubscriptionsPage() {
               <div className="h-3 w-1/2 rounded bg-zinc-900" />
             </div>
           ))}
+        </div>
+      ) : isError ? (
+        <div className="rounded-2xl border border-red-900/50 bg-red-950/20 p-8 text-center">
+          <p className="text-sm text-red-300">
+            Could not load your subscriptions feed.
+          </p>
+          <button
+            onClick={() => refetch()}
+            className="mt-3 rounded-full bg-red-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-red-500"
+          >
+            Retry
+          </button>
         </div>
       ) : items.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-zinc-800 bg-zinc-900/30 py-16 text-center px-4">

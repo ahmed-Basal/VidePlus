@@ -41,7 +41,9 @@ export function VideoForm({
 
   const { data: categories } = useGetCategoriesQuery();
 
-  const [sourceMode, setSourceMode] = useState<'device' | 'url'>('device');
+  const [sourceMode, setSourceMode] = useState<'device' | 'url'>(
+    initialValues?.videoUrl ? 'url' : 'device'
+  );
   const [title, setTitle] = useState(initialValues?.title ?? '');
   const [description, setDescription] = useState(initialValues?.description ?? '');
   const [categoryId, setCategoryId] = useState<number>(

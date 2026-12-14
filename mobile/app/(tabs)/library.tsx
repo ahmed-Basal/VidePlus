@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   ScrollView,
   StyleSheet,
   Switch,
@@ -10,6 +9,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -23,13 +23,17 @@ import {
   Moon,
   Plus,
   Server,
+  Settings,
   ShieldCheck,
   Sun,
   Trash2,
+  Tv,
 } from 'lucide-react-native';
+import { ConfirmModal } from '@/components/ConfirmModal';
 import { EmailVerificationBanner } from '@/components/EmailVerificationBanner';
 import { getApiErrorMessage } from '@/lib/errors';
-import { DEFAULT_API_BASE_URL } from '@/lib/format';
+import { DEFAULT_API_BASE_URL, resolveMediaUrl } from '@/lib/format';
+import { watchQueueStore } from '@/mobx/watchQueueStore';
 import {
   useCreatePlaylistMutation,
   useDeletePlaylistMutation,
@@ -63,10 +67,15 @@ export default function LibraryScreen() {
   );
   const [createPlaylist, { isLoading: creatingPlaylist }] =
     useCreatePlaylistMutation();
-  const [deletePlaylist] = useDeletePlaylistMutation();
+  const [deletePlaylist, { isLoading: deletingPlaylist }] =
+    useDeletePlaylistMutation();
 
   const [newPlaylistName, setNewPlaylistName] = useState('');
   const [customServerInput, setCustomServerInput] = useState(apiBaseUrl);
+  const [pendingDeletePlaylist, setPendingDeletePlaylist] = useState<{
+    id: number;
+    name: string;
+  } | null>(null);
 
   const isAdmin = user?.roles?.includes('Admin') ?? false;
 
@@ -102,33 +111,39 @@ export default function LibraryScreen() {
   };
 
   const handleDeletePlaylist = (id: number, name: string) => {
-    Alert.alert('Delete Playlist', `Delete "${name}"?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await deletePlaylist(id).unwrap();
-            dispatch(addToast({ message: 'Playlist deleted', type: 'info' }));
-          } catch (err) {
-            dispatch(
-              addToast({
-                message: getApiErrorMessage(err, 'Delete failed'),
-                type: 'error',
-              })
-            );
-          }
-        },
-      },
-    ]);
+    setPendingDeletePlaylist({ id, name });
   };
 
-  const applyServerUrl = (url: string) => {
-    dispatch(setApiBaseUrl(url));
-    setCustomServerInput(url);
+  const executeDeletePlaylist = async () => {
+    if (!pendingDeletePlaylist) return;
+    try {
+      await deletePlaylist(pendingDeletePlaylist.id).unwrap();
+      setPendingDeletePlaylist(null);
+      dispatch(addToast({ message: 'Playlist deleted', type: 'info' }));
+    } catch (err) {
+      dispatch(
+        addToast({
+          message: getApiErrorMessage(err, 'Delete failed'),
+          type: 'error',
+        })
+      );
+    }
+  };
+
+  const applyServerUrl = async (url: string) => {
+    const trimmed = url.trim().replace(/\/$/, '');
+    if (!trimmed) return;
+    await dispatch(logoutSession());
+    watchQueueStore.clear();
+    dispatch(setApiBaseUrl(trimmed));
+    setCustomServerInput(trimmed);
     dispatch(vidpulseApi.util.resetApiState());
-    dispatch(addToast({ message: `Backend switched to ${url}`, type: 'info' }));
+    dispatch(
+      addToast({
+        message: `Backend switched to ${trimmed} (session cleared)`,
+        type: 'info',
+      })
+    );
   };
 
   return (
@@ -157,9 +172,17 @@ export default function LibraryScreen() {
           {user ? (
             <View style={styles.userRow}>
               <View style={[styles.avatar, { backgroundColor: theme.primary }]}>
-                <Text style={styles.avatarText}>
-                  {user.name.charAt(0).toUpperCase()}
-                </Text>
+                {user.avatarUrl ? (
+                  <Image
+                    source={{ uri: resolveMediaUrl(user.avatarUrl, apiBaseUrl) }}
+                    style={styles.avatarImg}
+                    contentFit="cover"
+                  />
+                ) : (
+                  <Text style={styles.avatarText}>
+                    {user.name.charAt(0).toUpperCase()}
+                  </Text>
+                )}
               </View>
               <View style={styles.userMeta}>
                 <Text style={[styles.userName, { color: theme.text }]}>
@@ -206,6 +229,30 @@ export default function LibraryScreen() {
               { backgroundColor: theme.surface, borderColor: theme.border },
             ]}
           >
+            {user.channelId && (
+              <TouchableOpacity
+                onPress={() => router.push(`/channel/${user.channelId}` as never)}
+                style={[styles.navRow, { borderBottomColor: theme.border }]}
+              >
+                <Tv size={20} color={theme.textSecondary} />
+                <Text style={[styles.navText, { color: theme.text }]}>
+                  My Public Channel
+                </Text>
+                <ChevronRight size={18} color={theme.textMuted} />
+              </TouchableOpacity>
+            )}
+
+            <TouchableOpacity
+              onPress={() => router.push('/settings' as never)}
+              style={[styles.navRow, { borderBottomColor: theme.border }]}
+            >
+              <Settings size={20} color={theme.textSecondary} />
+              <Text style={[styles.navText, { color: theme.text }]}>
+                Account &amp; Security Settings
+              </Text>
+              <ChevronRight size={18} color={theme.textMuted} />
+            </TouchableOpacity>
+
             <TouchableOpacity
               onPress={() => router.push('/history' as never)}
               style={[styles.navRow, { borderBottomColor: theme.border }]}
@@ -412,10 +459,18 @@ export default function LibraryScreen() {
               </TouchableOpacity>
 
               <TouchableOpacity
-                onPress={() => {
+                onPress={async () => {
+                  await dispatch(logoutSession());
+                  watchQueueStore.clear();
                   dispatch(resetApiBaseUrl());
                   setCustomServerInput(DEFAULT_API_BASE_URL);
                   dispatch(vidpulseApi.util.resetApiState());
+                  dispatch(
+                    addToast({
+                      message: 'Reset to default backend (session cleared)',
+                      type: 'info',
+                    })
+                  );
                 }}
                 style={[
                   styles.presetBtn,
@@ -459,6 +514,20 @@ export default function LibraryScreen() {
           </View>
         </View>
       </ScrollView>
+
+      <ConfirmModal
+        visible={!!pendingDeletePlaylist}
+        title="Delete Playlist"
+        message={
+          pendingDeletePlaylist
+            ? `Delete "${pendingDeletePlaylist.name}"? Videos inside will not be deleted.`
+            : ''
+        }
+        confirmLabel="Delete"
+        loading={deletingPlaylist}
+        onConfirm={executeDeletePlaylist}
+        onCancel={() => setPendingDeletePlaylist(null)}
+      />
     </View>
   );
 }
@@ -482,9 +551,11 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
+  avatarImg: { width: '100%', height: '100%' },
   avatarText: { color: '#FFFFFF', fontSize: 18, fontWeight: '800' },
   userMeta: { flex: 1 },
   userName: { fontSize: 16, fontWeight: '700' },

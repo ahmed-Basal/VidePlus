@@ -6,6 +6,9 @@ export interface UserDto {
   roles: string[];
   channelId: number | null;
   channelName: string | null;
+  channelHandle?: string | null;
+  avatarUrl?: string | null;
+  bio?: string | null;
   emailConfirmed?: boolean;
 }
 
@@ -31,6 +34,8 @@ export interface VideoCardDto {
   createdAt: string;
   channelId: number;
   channelName: string;
+  channelHandle?: string | null;
+  channelAvatarUrl?: string | null;
   categoryId: number;
   categoryName: string;
   isYouTube?: boolean;
@@ -80,6 +85,8 @@ export interface VideoDetailDto {
   categoryName: string;
   channelId: number;
   channelName: string;
+  channelHandle?: string | null;
+  channelAvatarUrl?: string | null;
   channelOwnerUserId: number;
   subscribersCount: number;
   isSubscribed: boolean;
@@ -95,9 +102,80 @@ export interface VideoDetailDto {
 export interface ChannelProfileDto {
   id: number;
   name: string;
+  handle: string | null;
   about: string | null;
+  avatarUrl: string | null;
+  bannerUrl: string | null;
   createdAt: string;
   subscribersCount: number;
+}
+
+export interface PublicChannelDto {
+  id: number;
+  name: string;
+  handle: string | null;
+  about: string | null;
+  avatarUrl: string | null;
+  bannerUrl: string | null;
+  createdAt: string;
+  subscribersCount: number;
+  videoCount: number;
+  totalViews: number;
+  isSubscribed: boolean;
+  isOwner: boolean;
+}
+
+export interface PublicChannelVideosResponse {
+  items: VideoCardDto[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
+}
+
+export interface SubscribedChannelDto {
+  id: number;
+  name: string;
+  handle: string | null;
+  avatarUrl: string | null;
+  subscribersCount: number;
+  videoCount: number;
+  subscribedAt: string;
+}
+
+export interface SubscribedChannelsResponse {
+  items: SubscribedChannelDto[];
+  totalCount: number;
+}
+
+export interface SessionDto {
+  id: number;
+  deviceInfo: string | null;
+  ipAddress: string | null;
+  createdAt: string;
+  expiresAt: string;
+  isCurrent: boolean;
+}
+
+export interface UpdateChannelPayload {
+  name: string;
+  handle?: string | null;
+  about?: string | null;
+  avatarUrl?: string | null;
+  bannerUrl?: string | null;
+}
+
+export interface UpdateProfilePayload {
+  name: string;
+  userName: string;
+  bio?: string | null;
+  avatarUrl?: string | null;
+}
+
+export interface ChangePasswordPayload {
+  currentPassword: string;
+  newPassword: string;
+  currentRefreshToken?: string | null;
 }
 
 export interface ChannelVideoItemDto {
@@ -167,6 +245,7 @@ export interface WatchHistoryItemDto {
   videoId: number;
   title: string;
   thumbnailUrl: string;
+  channelId: number;
   channelName: string;
   views: number;
   progressSeconds: number;

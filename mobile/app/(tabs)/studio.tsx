@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -9,23 +8,30 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   BarChart3,
+  Camera,
   Clapperboard,
   Edit3,
+  ExternalLink,
   Eye,
   Heart,
+  Image as ImageIcon,
   MessageSquare,
   Plus,
   Trash2,
   Users,
 } from 'lucide-react-native';
+import { ConfirmModal } from '@/components/ConfirmModal';
 import { EmptyState } from '@/components/EmptyState';
 import { getApiErrorMessage } from '@/lib/errors';
 import { formatRelativeDate, formatViews, resolveMediaUrl } from '@/lib/format';
+import { uploadMediaWithProgress } from '@/lib/uploadMedia';
+import { performSingleFlightRefresh } from '@/store/api/baseQuery';
 import {
   useDeleteVideoMutation,
   useGetMyAnalyticsQuery,
@@ -34,6 +40,7 @@ import {
   useUpdateMyChannelMutation,
 } from '@/store/api/vidpulseApi';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
+import { setCredentials } from '@/store/slices/authSlice';
 import { addToast } from '@/store/slices/uiSlice';
 import { useTheme } from '@/theme/useTheme';
 
@@ -45,33 +52,56 @@ export default function StudioScreen() {
   const insets = useSafeAreaInsets();
   const dispatch = useAppDispatch();
   const user = useAppSelector((s) => s.auth.user);
+  const accessToken = useAppSelector((s) => s.auth.accessToken);
+  const refreshToken = useAppSelector((s) => s.auth.refreshToken);
   const apiBaseUrl = useAppSelector((s) => s.ui.apiBaseUrl);
   const playerMode = useAppSelector((s) => s.player.mode);
 
   const [tab, setTab] = useState<StudioTab>('analytics');
   const [videoSearch, setVideoSearch] = useState('');
   const [videoSort, setVideoSort] = useState<'newest' | 'views' | 'title'>('newest');
+  const [videoPage, setVideoPage] = useState(1);
+  const [pendingDeleteVideo, setPendingDeleteVideo] = useState<{
+    id: number;
+    title: string;
+  } | null>(null);
+
+  useEffect(() => {
+    setVideoPage(1);
+  }, [videoSearch, videoSort]);
 
   const { data: analytics, isLoading: loadingAnalytics } = useGetMyAnalyticsQuery(
     undefined,
     { skip: !user }
   );
   const { data: myVideos, isLoading: loadingVideos } = useGetMyVideosQuery(
-    { search: videoSearch || undefined, sort: videoSort, page: 1, pageSize: 30 },
+    {
+      search: videoSearch || undefined,
+      sort: videoSort,
+      page: videoPage,
+      pageSize: 15,
+    },
     { skip: !user }
   );
   const { data: channel } = useGetMyChannelQuery(undefined, { skip: !user });
   const [updateChannel, { isLoading: savingChannel }] =
     useUpdateMyChannelMutation();
-  const [deleteVideo] = useDeleteVideoMutation();
+  const [deleteVideo, { isLoading: deletingVideo }] = useDeleteVideoMutation();
 
   const [channelName, setChannelName] = useState('');
+  const [channelHandle, setChannelHandle] = useState('');
   const [channelAbout, setChannelAbout] = useState('');
+  const [channelAvatarUrl, setChannelAvatarUrl] = useState('');
+  const [channelBannerUrl, setChannelBannerUrl] = useState('');
+  const [uploadingAsset, setUploadingAsset] = useState<'avatar' | 'banner' | null>(null);
 
   useEffect(() => {
     if (channel) {
       setChannelName(channel.name);
+      setChannelHandle(channel.handle ?? '');
       setChannelAbout(channel.about ?? '');
+      setChannelAvatarUrl(channel.avatarUrl ?? '');
+      setChannelBannerUrl(channel.bannerUrl ?? '');
     }
   }, [channel]);
 
@@ -94,6 +124,68 @@ export default function StudioScreen() {
     );
   }
 
+  const handlePickChannelImage = async (target: 'avatar' | 'banner') => {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      dispatch(
+        addToast({
+          message: 'Media library permission is required to pick images.',
+          type: 'error',
+        })
+      );
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.9,
+    });
+    if (result.canceled || !result.assets?.[0]) return;
+    const asset = result.assets[0];
+    const fileName = asset.fileName || `${target}-${Date.now()}.jpg`;
+    const mimeType = asset.mimeType || 'image/jpeg';
+
+    try {
+      setUploadingAsset(target);
+      const res = await uploadMediaWithProgress({
+        apiBaseUrl,
+        kind: 'image',
+        fileUri: asset.uri,
+        fileName,
+        mimeType,
+        accessToken,
+        onUnauthorizedRefresh: async () => {
+          const auth = await performSingleFlightRefresh(apiBaseUrl, refreshToken);
+          if (auth) {
+            dispatch(setCredentials(auth));
+            return auth.accessToken;
+          }
+          return null;
+        },
+      });
+      if (target === 'avatar') {
+        setChannelAvatarUrl(res.url);
+      } else {
+        setChannelBannerUrl(res.url);
+      }
+      dispatch(
+        addToast({
+          message: `${target === 'avatar' ? 'Avatar' : 'Banner'} uploaded! Tap Save Channel to apply.`,
+          type: 'success',
+        })
+      );
+    } catch (err) {
+      dispatch(
+        addToast({
+          message: getApiErrorMessage(err, 'Image upload failed'),
+          type: 'error',
+        })
+      );
+    } finally {
+      setUploadingAsset(null);
+    }
+  };
+
   const handleSaveChannel = async () => {
     if (!channelName.trim()) {
       dispatch(addToast({ message: 'Channel name is required.', type: 'error' }));
@@ -102,7 +194,10 @@ export default function StudioScreen() {
     try {
       await updateChannel({
         name: channelName.trim(),
+        handle: channelHandle.trim() || undefined,
         about: channelAbout.trim(),
+        avatarUrl: channelAvatarUrl.trim(),
+        bannerUrl: channelBannerUrl.trim(),
       }).unwrap();
       dispatch(addToast({ message: 'Channel profile updated!', type: 'success' }));
     } catch (err) {
@@ -116,26 +211,23 @@ export default function StudioScreen() {
   };
 
   const confirmDelete = (id: number, title: string) => {
-    Alert.alert('Delete Video', `Are you sure you want to delete "${title}"?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await deleteVideo(id).unwrap();
-            dispatch(addToast({ message: 'Video deleted', type: 'info' }));
-          } catch (err) {
-            dispatch(
-              addToast({
-                message: getApiErrorMessage(err, 'Delete failed'),
-                type: 'error',
-              })
-            );
-          }
-        },
-      },
-    ]);
+    setPendingDeleteVideo({ id, title });
+  };
+
+  const executeDeleteVideo = async () => {
+    if (!pendingDeleteVideo) return;
+    try {
+      await deleteVideo(pendingDeleteVideo.id).unwrap();
+      setPendingDeleteVideo(null);
+      dispatch(addToast({ message: 'Video deleted', type: 'info' }));
+    } catch (err) {
+      dispatch(
+        addToast({
+          message: getApiErrorMessage(err, 'Delete failed'),
+          type: 'error',
+        })
+      );
+    }
   };
 
   return (
@@ -428,6 +520,46 @@ export default function StudioScreen() {
                 </View>
               ))
             )}
+
+            {myVideos && myVideos.totalPages > 1 && (
+              <View style={styles.paginationRow}>
+                <TouchableOpacity
+                  disabled={videoPage <= 1}
+                  onPress={() => setVideoPage((p) => Math.max(1, p - 1))}
+                  style={[
+                    styles.pageBtn,
+                    {
+                      backgroundColor: theme.surface,
+                      borderColor: theme.border,
+                      opacity: videoPage <= 1 ? 0.45 : 1,
+                    },
+                  ]}
+                >
+                  <Text style={{ color: theme.text, fontSize: 12, fontWeight: '600' }}>
+                    Previous
+                  </Text>
+                </TouchableOpacity>
+                <Text style={{ color: theme.textMuted, fontSize: 12 }}>
+                  Page {videoPage} / {myVideos.totalPages}
+                </Text>
+                <TouchableOpacity
+                  disabled={videoPage >= myVideos.totalPages}
+                  onPress={() => setVideoPage((p) => p + 1)}
+                  style={[
+                    styles.pageBtn,
+                    {
+                      backgroundColor: theme.surface,
+                      borderColor: theme.border,
+                      opacity: videoPage >= myVideos.totalPages ? 0.45 : 1,
+                    },
+                  ]}
+                >
+                  <Text style={{ color: theme.text, fontSize: 12, fontWeight: '600' }}>
+                    Next
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
           </>
         )}
 
@@ -438,10 +570,137 @@ export default function StudioScreen() {
               { backgroundColor: theme.surface, borderColor: theme.border },
             ]}
           >
-            <Text style={[styles.sectionTitle, { color: theme.text, marginBottom: 14 }]}>
-              Channel Settings
+            <View style={styles.channelHeaderRow}>
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>
+                Channel Branding
+              </Text>
+              {channel?.id && (
+                <TouchableOpacity
+                  onPress={() => router.push(`/channel/${channel.id}` as never)}
+                  style={[
+                    styles.viewChannelBtn,
+                    { backgroundColor: theme.surfaceElevated, borderColor: theme.border },
+                  ]}
+                >
+                  <ExternalLink size={13} color={theme.text} />
+                  <Text style={{ color: theme.text, fontSize: 12, fontWeight: '600' }}>
+                    View Channel
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {/* Banner preview + upload */}
+            <Text style={[styles.label, { color: theme.textSecondary, marginTop: 12 }]}>
+              Channel Banner
             </Text>
-            <Text style={[styles.label, { color: theme.textSecondary }]}>
+            <View
+              style={[
+                styles.bannerPreview,
+                { backgroundColor: theme.surfaceElevated, borderColor: theme.border },
+              ]}
+            >
+              {channelBannerUrl ? (
+                <Image
+                  source={{ uri: resolveMediaUrl(channelBannerUrl, apiBaseUrl) }}
+                  style={styles.bannerPreviewImg}
+                  contentFit="cover"
+                />
+              ) : (
+                <Text style={{ color: theme.textMuted, fontSize: 12 }}>
+                  No banner uploaded
+                </Text>
+              )}
+            </View>
+            <View style={styles.mediaBtnRow}>
+              <TouchableOpacity
+                onPress={() => void handlePickChannelImage('banner')}
+                disabled={uploadingAsset !== null}
+                style={[
+                  styles.mediaPickBtn,
+                  { backgroundColor: theme.surfaceElevated, borderColor: theme.border },
+                ]}
+              >
+                {uploadingAsset === 'banner' ? (
+                  <ActivityIndicator size="small" color={theme.primary} />
+                ) : (
+                  <ImageIcon size={15} color={theme.text} />
+                )}
+                <Text style={{ color: theme.text, fontSize: 12, fontWeight: '600' }}>
+                  Upload Banner
+                </Text>
+              </TouchableOpacity>
+              {!!channelBannerUrl && (
+                <TouchableOpacity
+                  onPress={() => setChannelBannerUrl('')}
+                  style={[
+                    styles.mediaPickBtn,
+                    { backgroundColor: theme.surfaceElevated, borderColor: theme.border },
+                  ]}
+                >
+                  <Text style={{ color: theme.danger, fontSize: 12, fontWeight: '600' }}>
+                    Remove
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {/* Avatar preview + upload */}
+            <Text style={[styles.label, { color: theme.textSecondary, marginTop: 14 }]}>
+              Channel Avatar
+            </Text>
+            <View style={styles.avatarRow}>
+              <View
+                style={[
+                  styles.channelAvatarPreview,
+                  { backgroundColor: theme.primary, borderColor: theme.border },
+                ]}
+              >
+                {channelAvatarUrl ? (
+                  <Image
+                    source={{ uri: resolveMediaUrl(channelAvatarUrl, apiBaseUrl) }}
+                    style={styles.bannerPreviewImg}
+                    contentFit="cover"
+                  />
+                ) : (
+                  <Text style={{ color: '#FFFFFF', fontSize: 20, fontWeight: '800' }}>
+                    {(channelName || 'V').charAt(0).toUpperCase()}
+                  </Text>
+                )}
+              </View>
+              <TouchableOpacity
+                onPress={() => void handlePickChannelImage('avatar')}
+                disabled={uploadingAsset !== null}
+                style={[
+                  styles.mediaPickBtn,
+                  { backgroundColor: theme.surfaceElevated, borderColor: theme.border },
+                ]}
+              >
+                {uploadingAsset === 'avatar' ? (
+                  <ActivityIndicator size="small" color={theme.primary} />
+                ) : (
+                  <Camera size={15} color={theme.text} />
+                )}
+                <Text style={{ color: theme.text, fontSize: 12, fontWeight: '600' }}>
+                  Upload Avatar
+                </Text>
+              </TouchableOpacity>
+              {!!channelAvatarUrl && (
+                <TouchableOpacity
+                  onPress={() => setChannelAvatarUrl('')}
+                  style={[
+                    styles.mediaPickBtn,
+                    { backgroundColor: theme.surfaceElevated, borderColor: theme.border },
+                  ]}
+                >
+                  <Text style={{ color: theme.danger, fontSize: 12, fontWeight: '600' }}>
+                    Remove
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+
+            <Text style={[styles.label, { color: theme.textSecondary, marginTop: 14 }]}>
               Channel Name
             </Text>
             <TextInput
@@ -456,6 +715,30 @@ export default function StudioScreen() {
                 },
               ]}
             />
+
+            <Text style={[styles.label, { color: theme.textSecondary, marginTop: 12 }]}>
+              Channel Handle (@handle)
+            </Text>
+            <TextInput
+              value={channelHandle}
+              onChangeText={setChannelHandle}
+              autoCapitalize="none"
+              autoCorrect={false}
+              placeholder="e.g. vidpulse_creator"
+              placeholderTextColor={theme.textMuted}
+              style={[
+                styles.input,
+                {
+                  color: theme.text,
+                  backgroundColor: theme.surfaceElevated,
+                  borderColor: theme.border,
+                },
+              ]}
+            />
+            <Text style={{ color: theme.textMuted, fontSize: 11, marginTop: 4 }}>
+              3–30 chars: lowercase letters, numbers, dots, underscores, or hyphens.
+            </Text>
+
             <Text style={[styles.label, { color: theme.textSecondary, marginTop: 12 }]}>
               About
             </Text>
@@ -475,7 +758,7 @@ export default function StudioScreen() {
             />
             <TouchableOpacity
               onPress={handleSaveChannel}
-              disabled={savingChannel}
+              disabled={savingChannel || uploadingAsset !== null}
               style={[styles.saveBtn, { backgroundColor: theme.primary }]}
             >
               {savingChannel ? (
@@ -487,11 +770,38 @@ export default function StudioScreen() {
           </View>
         )}
       </ScrollView>
+
+      <ConfirmModal
+        visible={!!pendingDeleteVideo}
+        title="Delete Video"
+        message={
+          pendingDeleteVideo
+            ? `Are you sure you want to delete "${pendingDeleteVideo.title}"?`
+            : ''
+        }
+        confirmLabel="Delete"
+        loading={deletingVideo}
+        onConfirm={executeDeleteVideo}
+        onCancel={() => setPendingDeleteVideo(null)}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  paginationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    paddingTop: 6,
+  },
+  pageBtn: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+  },
   container: { flex: 1 },
   header: {
     flexDirection: 'row',
@@ -605,4 +915,49 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   saveBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  channelHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  viewChannelBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  bannerPreview: {
+    width: '100%',
+    height: 92,
+    borderRadius: 10,
+    borderWidth: 1,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bannerPreviewImg: { width: '100%', height: '100%' },
+  mediaBtnRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
+  mediaPickBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 9,
+    borderWidth: 1,
+  },
+  avatarRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  channelAvatarPreview: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    borderWidth: 1,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

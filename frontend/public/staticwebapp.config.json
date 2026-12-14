@@ -7,6 +7,26 @@
     {
       "route": "/studio/edit/*",
       "rewrite": "/studio/edit/index.html"
+    },
+    {
+      "route": "/channel/*",
+      "rewrite": "/channel/index.html"
+    },
+    {
+      "route": "/@*",
+      "rewrite": "/channel/index.html"
+    },
+    {
+      "route": "/workspace/*",
+      "rewrite": "/workspace/index.html"
+    },
+    {
+      "route": "/invite/*",
+      "rewrite": "/invite/index.html"
+    },
+    {
+      "route": "/certificate/*",
+      "rewrite": "/certificate/index.html"
     }
   ],
   "navigationFallback": {

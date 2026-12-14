@@ -21,11 +21,48 @@ public static partial class InputValidation
     [GeneratedRegex("^[a-zA-Z0-9_]{3,30}$")]
     private static partial Regex UsernameRegex();
 
+    [GeneratedRegex("^[a-z0-9][a-z0-9._-]{2,29}$")]
+    private static partial Regex ChannelHandleRegex();
+
+    [GeneratedRegex("[^a-z0-9]+")]
+    private static partial Regex NonSlugRegex();
+
+    [GeneratedRegex("^private://videos/[a-f0-9]{64}\\.(mp4|webm|mov|mkv)$", RegexOptions.IgnoreCase)]
+    private static partial Regex PrivateVideoUrlRegex();
+
     public static bool IsValidEmail(string? email) =>
         !string.IsNullOrWhiteSpace(email) && MailAddress.TryCreate(email.Trim(), out _);
 
     public static bool IsValidUsername(string? username) =>
         !string.IsNullOrWhiteSpace(username) && UsernameRegex().IsMatch(username.Trim());
+
+    public static string NormalizeHandle(string raw) =>
+        raw.Trim().TrimStart('@').ToLowerInvariant();
+
+    public static bool IsValidChannelHandle(string? handle)
+    {
+        if (string.IsNullOrWhiteSpace(handle)) return false;
+        var norm = NormalizeHandle(handle);
+        return ChannelHandleRegex().IsMatch(norm);
+    }
+
+    public static string SlugifyHandle(string source)
+    {
+        var lower = (source ?? string.Empty).Trim().ToLowerInvariant();
+        var slug = NonSlugRegex().Replace(lower, "-").Trim('-');
+        if (slug.Length < 3) slug = $"channel-{slug}".Trim('-');
+        if (slug.Length < 3) slug = "vidpulse-creator";
+        return slug.Length > 26 ? slug[..26].TrimEnd('-') : slug;
+    }
+
+    public static string SlugifyWorkspace(string source)
+    {
+        var lower = (source ?? string.Empty).Trim().ToLowerInvariant();
+        var slug = NonSlugRegex().Replace(lower, "-").Trim('-');
+        if (slug.Length < 3) slug = $"workspace-{slug}".Trim('-');
+        if (slug.Length < 3) slug = "vidpulse-workspace";
+        return slug.Length > 48 ? slug[..48].TrimEnd('-') : slug;
+    }
 
     public static bool IsSafeMediaUrl(string? url)
     {
@@ -34,6 +71,11 @@ public static partial class InputValidation
         if (trimmed.StartsWith("/uploads/", StringComparison.OrdinalIgnoreCase))
         {
             return !trimmed.Contains("..", StringComparison.Ordinal);
+        }
+
+        if (PrivateVideoUrlRegex().IsMatch(trimmed))
+        {
+            return true;
         }
 
         return Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) &&

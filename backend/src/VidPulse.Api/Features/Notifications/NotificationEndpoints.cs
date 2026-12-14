@@ -14,11 +14,11 @@ public sealed class NotificationEndpoints : IEndpoint
     {
         var group = app.MapGroup("/api/notifications").WithTags("Notifications");
 
-        group.MapPost("/ticket", CreateTicket).RequireAuthorization();
-        group.MapGet("/stream", StreamAsync).AllowAnonymous();
+        group.MapPost("/ticket", CreateTicket).RequireAuthorization().RequireRateLimiting("notifications");
+        group.MapGet("/stream", StreamAsync).AllowAnonymous().RequireRateLimiting("notifications");
         group.MapGet("/", GetListAsync).RequireAuthorization();
-        group.MapPatch("/{id:int}/read", MarkReadAsync).RequireAuthorization();
-        group.MapPatch("/read-all", MarkAllReadAsync).RequireAuthorization();
+        group.MapPatch("/{id:int}/read", MarkReadAsync).RequireAuthorization().RequireRateLimiting("notifications");
+        group.MapPatch("/read-all", MarkAllReadAsync).RequireAuthorization().RequireRateLimiting("notifications");
     }
 
     private static IResult CreateTicket(HttpContext http, SseNotificationBroker broker)
@@ -92,15 +92,27 @@ public sealed class NotificationEndpoints : IEndpoint
         }
     }
 
-    private static async Task<IResult> GetListAsync(HttpContext http, AppDbContext db, CancellationToken ct)
+    private static async Task<IResult> GetListAsync(
+        HttpContext http,
+        AppDbContext db,
+        int page = 1,
+        int pageSize = 20,
+        CancellationToken ct = default)
     {
         var userId = http.User.GetUserId();
         if (userId == null) return Results.Unauthorized();
 
-        var items = await db.Notifications.AsNoTracking()
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 50);
+
+        var query = db.Notifications.AsNoTracking()
             .Where(n => n.RecipientUserId == userId.Value)
-            .OrderByDescending(n => n.CreatedAtUtc)
-            .Take(30)
+            .OrderByDescending(n => n.CreatedAtUtc);
+
+        var totalCount = await query.CountAsync(ct);
+        var items = await query
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .Select(n => new NotificationDto(
                 n.Id,
                 n.ActorUserId,
@@ -115,7 +127,15 @@ public sealed class NotificationEndpoints : IEndpoint
         var unreadCount = await db.Notifications.AsNoTracking()
             .CountAsync(n => n.RecipientUserId == userId.Value && !n.IsRead, ct);
 
-        return Results.Ok(new { items, unreadCount });
+        return Results.Ok(new
+        {
+            items,
+            unreadCount,
+            page,
+            pageSize,
+            totalCount,
+            totalPages = (int)Math.Ceiling(totalCount / (double)pageSize)
+        });
     }
 
     private static async Task<IResult> MarkReadAsync(int id, HttpContext http, AppDbContext db, CancellationToken ct)

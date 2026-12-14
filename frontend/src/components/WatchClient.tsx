@@ -7,7 +7,9 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Bookmark,
   Check,
+  CheckCircle2,
   Clock,
+  Lock,
   Maximize2,
   Minimize2,
   Plus,
@@ -21,14 +23,22 @@ import {
   Send,
   X,
 } from "lucide-react";
-import { API_BASE_URL, apiFetch, formatRelativeDate, formatViews } from "@/lib/api";
+import {
+  API_BASE_URL,
+  apiFetch,
+  formatRelativeDate,
+  formatViews,
+  resolveApiUrl,
+} from "@/lib/api";
 import type {
   CommentDto,
+  PlaybackGrantDto,
   PlaylistSummaryDto,
   VideoDetailDto,
 } from "@/lib/types";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useUiStore } from "@/stores/useUiStore";
+import { CommentSection } from "@/components/CommentSection";
 
 interface QualityLevel {
   index: number;
@@ -45,6 +55,7 @@ export function WatchClient({ videoId }: { videoId: number }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<Hls | null>(null);
   const lastSavedHistoryRef = useRef<number>(0);
+  const preservedTimeRef = useRef<number>(0);
 
   const [playbackRate, setPlaybackRate] = useState(1);
   const [commentText, setCommentText] = useState("");
@@ -56,6 +67,8 @@ export function WatchClient({ videoId }: { videoId: number }) {
   const [selectedLevel, setSelectedLevel] = useState<number>(-1);
   const [playlistModalOpen, setPlaylistModalOpen] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState("");
+  const [playbackGrant, setPlaybackGrant] = useState<PlaybackGrantDto | null>(null);
+  const [completed, setCompleted] = useState(false);
 
   const { data: video, isLoading, isError } = useQuery({
     queryKey: ["video", videoId],
@@ -71,14 +84,47 @@ export function WatchClient({ videoId }: { videoId: number }) {
   useEffect(() => {
     setResumeRestored(false);
     lastSavedHistoryRef.current = 0;
+    preservedTimeRef.current = 0;
+    setPlaybackGrant(null);
+    setCompleted(false);
   }, [videoId]);
+
+  useEffect(() => {
+    if (!playlistModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPlaylistModalOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [playlistModalOpen]);
 
   useEffect(() => {
     if (video) {
       setHlsStatus(video.hlsStatus || "None");
       setHlsManifestUrl(video.hlsManifestUrl || null);
+      if (video.isCompleted) setCompleted(true);
     }
-  }, [video?.id, video?.hlsStatus, video?.hlsManifestUrl]);
+  }, [video?.id, video?.hlsStatus, video?.hlsManifestUrl, video?.isCompleted]);
+
+  useEffect(() => {
+    if (!video || video.isYouTube || !video.requiresPlaybackGrant) {
+      setPlaybackGrant(null);
+      return;
+    }
+    let cancelled = false;
+    apiFetch<PlaybackGrantDto>(`/api/videos/${video.id}/playback-grant`, {
+      method: "POST",
+    })
+      .then((grant) => {
+        if (!cancelled) setPlaybackGrant(grant);
+      })
+      .catch(() => {
+        if (!cancelled) addToast("Could not authorize private video stream.", "error");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [video?.id, video?.isYouTube, video?.requiresPlaybackGrant, addToast]);
 
   // Poll HLS status while transcoding in background
   useEffect(() => {
@@ -104,15 +150,25 @@ export function WatchClient({ videoId }: { videoId: number }) {
   useEffect(() => {
     const el = videoRef.current;
     if (!el || !video || video.isYouTube) return;
+    if (video.requiresPlaybackGrant && !playbackGrant) return;
+
+    // Preserve playback position across HLS Processing -> Ready upgrade
+    if (el.currentTime > 1) {
+      preservedTimeRef.current = el.currentTime;
+      setResumeRestored(false);
+    }
 
     hlsRef.current?.destroy();
     hlsRef.current = null;
     setQualities([]);
     setSelectedLevel(-1);
 
-    const isHlsReady = hlsStatus === "Ready" && !!hlsManifestUrl;
-    const hlsUrl = isHlsReady ? `${API_BASE_URL}${hlsManifestUrl}` : null;
-    const fallbackUrl = `${API_BASE_URL}/api/videos/${video.id}/stream`;
+    const isHlsReady = hlsStatus === "Ready" && !!(playbackGrant?.hlsManifestUrl || hlsManifestUrl);
+    const rawHls = playbackGrant?.hlsManifestUrl || hlsManifestUrl;
+    const hlsUrl = isHlsReady && rawHls ? resolveApiUrl(rawHls) : null;
+    const fallbackUrl = playbackGrant
+      ? playbackGrant.azureSasUrl || resolveApiUrl(playbackGrant.streamUrl)
+      : `${API_BASE_URL}/api/videos/${video.id}/stream`;
 
     if (hlsUrl && Hls.isSupported()) {
       const hls = new Hls({ enableWorker: true });
@@ -127,6 +183,15 @@ export function WatchClient({ videoId }: { videoId: number }) {
         }));
         setQualities(levels);
         setSelectedLevel(-1);
+      });
+
+      hls.on(Hls.Events.ERROR, (_evt, errData) => {
+        if (errData.fatal) {
+          hls.destroy();
+          hlsRef.current = null;
+          setQualities([]);
+          el.src = fallbackUrl;
+        }
       });
 
       return () => {
@@ -145,11 +210,12 @@ export function WatchClient({ videoId }: { videoId: number }) {
       hlsRef.current?.destroy();
       hlsRef.current = null;
     };
-  }, [video?.id, video?.isYouTube, hlsStatus, hlsManifestUrl]);
+  }, [video?.id, video?.isYouTube, video?.requiresPlaybackGrant, hlsStatus, hlsManifestUrl, playbackGrant]);
 
-  // Record initial Watch History entry when logged-in user opens video
+  // Record initial Watch History entry when logged-in user opens video (avoid clobbering existing duration on re-visits)
   useEffect(() => {
     if (!user || !video) return;
+    if (!video.isYouTube && video.resumeSeconds > 0) return;
     apiFetch(`/api/history/${video.id}`, {
       method: "POST",
       body: JSON.stringify({
@@ -157,7 +223,7 @@ export function WatchClient({ videoId }: { videoId: number }) {
         durationSeconds: 0,
       }),
     }).catch(() => {});
-  }, [user?.id, video?.id]);
+  }, [user?.id, video?.id, video?.isYouTube, video?.resumeSeconds]);
 
   const handleQualityChange = (levelIndex: number) => {
     setSelectedLevel(levelIndex);
@@ -169,14 +235,16 @@ export function WatchClient({ videoId }: { videoId: number }) {
   const handleLoadedMetadata = () => {
     const el = videoRef.current;
     if (!el || resumeRestored) return;
+    const preserved = preservedTimeRef.current;
     const dbPos = video?.resumeSeconds ?? 0;
     const localPos = parseFloat(
       localStorage.getItem(`vidpulse:pos:${videoId}`) || "0"
     );
-    const pos = user && dbPos > 2 ? dbPos : localPos;
-    if (!Number.isNaN(pos) && pos > 2 && pos < el.duration - 2) {
+    const pos = preserved > 1 ? preserved : user && dbPos > 2 ? dbPos : localPos;
+    if (!Number.isNaN(pos) && pos > 1 && Number.isFinite(el.duration) && pos < el.duration - 2) {
       el.currentTime = pos;
     }
+    preservedTimeRef.current = 0;
     el.playbackRate = playbackRate;
     setResumeRestored(true);
   };
@@ -187,13 +255,17 @@ export function WatchClient({ videoId }: { videoId: number }) {
     const now = Date.now();
     if (!force && now - lastSavedHistoryRef.current < 5000) return;
     lastSavedHistoryRef.current = now;
-    apiFetch(`/api/history/${videoId}`, {
+    apiFetch<{ isCompleted?: boolean }>(`/api/history/${videoId}`, {
       method: "POST",
       body: JSON.stringify({
         progressSeconds: el.currentTime || 0,
         durationSeconds: Number.isFinite(el.duration) ? el.duration : 0,
       }),
-    }).catch(() => {});
+    })
+      .then((res) => {
+        if (res?.isCompleted) setCompleted(true);
+      })
+      .catch(() => {});
   };
 
   const handleTimeUpdate = () => {
@@ -399,7 +471,11 @@ export function WatchClient({ videoId }: { videoId: number }) {
             ) : (
               <video
                 ref={videoRef}
-                poster={video.thumbnailUrl}
+                poster={
+                  video.thumbnailUrl
+                    ? resolveApiUrl(video.thumbnailUrl)
+                    : "/placeholder-thumb.svg"
+                }
                 controls
                 playsInline
                 onLoadedMetadata={handleLoadedMetadata}
@@ -407,6 +483,14 @@ export function WatchClient({ videoId }: { videoId: number }) {
                 onPause={() => saveProgressToDb(true)}
                 className="h-full w-full"
               />
+            )}
+            {playbackGrant?.watermarkText && (
+              <div
+                data-testid="player-watermark"
+                className="pointer-events-none select-none absolute top-3 right-3 rounded-md bg-black/45 px-2.5 py-1 text-[11px] font-mono text-white/60 backdrop-blur-xs"
+              >
+                {playbackGrant.watermarkText}
+              </div>
             )}
           </div>
 
@@ -483,24 +567,56 @@ export function WatchClient({ videoId }: { videoId: number }) {
             </button>
           </div>
 
-          <h1 className="mt-4 text-xl font-bold text-white leading-snug">
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            {video.visibility === "WorkspaceOnly" && video.workspaceId && (
+              <Link
+                href={`/workspace?id=${video.workspaceId}`}
+                className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 border border-sky-500/30 px-2.5 py-0.5 text-xs font-medium text-sky-300 hover:bg-sky-500/25"
+              >
+                <Lock className="h-3 w-3" />
+                {video.workspaceName || "Private Workspace"}
+              </Link>
+            )}
+            {completed && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 text-xs font-medium text-emerald-300">
+                <CheckCircle2 className="h-3 w-3" />
+                Completed
+              </span>
+            )}
+          </div>
+
+          <h1 className="mt-2 text-xl font-bold text-white leading-snug">
             {video.title}
           </h1>
 
           {/* Channel + Responsive Action Bar */}
           <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800 pb-4">
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-red-600 to-rose-700 text-sm font-bold text-white uppercase">
-                {video.channelName.slice(0, 2)}
-              </div>
-              <div>
-                <p className="text-sm font-semibold text-white">
-                  {video.channelName}
-                </p>
-                <p className="text-xs text-zinc-400">
-                  {video.subscribersCount} subscribers
-                </p>
-              </div>
+              <Link
+                href={`/channel?id=${video.channelId}`}
+                className="flex items-center gap-3 group"
+              >
+                {video.channelAvatarUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={resolveApiUrl(video.channelAvatarUrl)}
+                    alt={video.channelName}
+                    className="h-10 w-10 rounded-full object-cover border border-zinc-800 bg-zinc-900"
+                  />
+                ) : (
+                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-red-600 to-rose-700 text-sm font-bold text-white uppercase">
+                    {video.channelName.slice(0, 2)}
+                  </div>
+                )}
+                <div>
+                  <p className="text-sm font-semibold text-white group-hover:text-red-400 transition">
+                    {video.channelName}
+                  </p>
+                  <p className="text-xs text-zinc-400">
+                    {video.subscribersCount} subscribers
+                  </p>
+                </div>
+              </Link>
               {!video.isChannelOwner && (
                 <button
                   onClick={() => subscribeMutation.mutate(video.channelId)}
@@ -592,14 +708,27 @@ export function WatchClient({ videoId }: { videoId: number }) {
 
           {/* Save to Playlist Modal */}
           {playlistModalOpen && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4">
-              <div className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-zinc-950 p-5 shadow-2xl">
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="save-playlist-title"
+              onClick={() => setPlaylistModalOpen(false)}
+            >
+              <div
+                className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-zinc-950 p-5 shadow-2xl"
+                onClick={(e) => e.stopPropagation()}
+              >
                 <div className="mb-3 flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-white">
+                  <h3
+                    id="save-playlist-title"
+                    className="text-sm font-semibold text-white"
+                  >
                     Save to playlist
                   </h3>
                   <button
                     onClick={() => setPlaylistModalOpen(false)}
+                    aria-label="Close save to playlist dialog"
                     className="rounded-lg p-1 text-zinc-400 hover:text-white"
                   >
                     <X className="w-4 h-4" />
@@ -669,83 +798,11 @@ export function WatchClient({ videoId }: { videoId: number }) {
           </div>
 
           {/* Comments */}
-          <section className="mt-6">
-            <h2 className="text-base font-semibold text-white mb-4">
-              {video.comments.length} Comments
-            </h2>
-
-            {user ? (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (!commentText.trim()) return;
-                  commentMutation.mutate(commentText.trim());
-                }}
-                className="mb-6 flex gap-2"
-              >
-                <input
-                  type="text"
-                  value={commentText}
-                  onChange={(e) => setCommentText(e.target.value)}
-                  placeholder="Add a comment..."
-                  className="flex-1 rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-red-500 focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  disabled={commentMutation.isPending || !commentText.trim()}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-red-500 disabled:opacity-50 transition"
-                >
-                  <Send className="w-4 h-4" />
-                  Post
-                </button>
-              </form>
-            ) : (
-              <p className="mb-6 text-xs text-zinc-400">
-                <Link href="/login" className="text-red-400 hover:underline">
-                  Sign in
-                </Link>{" "}
-                to leave a comment.
-              </p>
-            )}
-
-            <div className="space-y-4">
-              {video.comments.map((c) => (
-                <div
-                  key={c.id}
-                  className="flex items-start justify-between gap-3 rounded-xl border border-zinc-900 bg-zinc-950/60 p-3.5"
-                >
-                  <div className="flex gap-3 min-w-0">
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-800 text-xs font-bold text-zinc-200 uppercase">
-                      {c.authorName.slice(0, 2)}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 text-xs">
-                        <span className="font-semibold text-zinc-200">
-                          {c.authorName}
-                        </span>
-                        <span className="text-zinc-500">
-                          {formatRelativeDate(c.createdAt)}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-sm text-zinc-300 break-words">
-                        {c.content}
-                      </p>
-                    </div>
-                  </div>
-                  {(user?.id === c.appUserId ||
-                    user?.roles?.includes("Admin")) && (
-                    <button
-                      onClick={() => deleteCommentMutation.mutate(c.id)}
-                      className="text-zinc-500 hover:text-red-400 transition p-1"
-                      title="Delete comment"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          </section>
+          <CommentSection
+            videoId={video.id}
+            isChannelOwner={video.isChannelOwner}
+            initialCount={video.commentsCount ?? 0}
+          />
         </div>
 
         {/* Related Videos */}
@@ -762,7 +819,11 @@ export function WatchClient({ videoId }: { videoId: number }) {
               <div className="relative aspect-video w-40 shrink-0 overflow-hidden rounded-lg bg-zinc-900 border border-zinc-800">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={rel.thumbnailUrl}
+                  src={
+                    rel.thumbnailUrl
+                      ? resolveApiUrl(rel.thumbnailUrl)
+                      : "/placeholder-thumb.svg"
+                  }
                   alt={rel.title}
                   className="h-full w-full object-cover group-hover:scale-105 transition"
                 />

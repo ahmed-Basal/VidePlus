@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useState, useRef, useEffect } from "react";
 import {
   Bell,
+  Building2,
   Film,
   History,
   LayoutDashboard,
@@ -14,6 +15,7 @@ import {
   PlaySquare,
   Radio,
   Search,
+  Settings,
   ShieldCheck,
   Upload,
   User,
@@ -27,6 +29,7 @@ import { useUiStore } from "@/stores/useUiStore";
 
 export function Navbar() {
   const router = useRouter();
+  const pathname = usePathname();
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
 
@@ -47,6 +50,12 @@ export function Navbar() {
   const notifRef = useRef<HTMLDivElement>(null);
 
   const isAdmin = user?.roles?.includes("Admin") ?? false;
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    setQuery(params.get("search") || "");
+  }, [pathname]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -90,8 +99,9 @@ export function Navbar() {
         <div className="flex items-center gap-3">
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="rounded-lg p-2 text-zinc-300 hover:bg-zinc-800 md:hidden"
+            className="rounded-lg p-2 text-zinc-300 hover:bg-zinc-800 xl:hidden"
             aria-label="Toggle menu"
+            aria-expanded={mobileMenuOpen}
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -182,6 +192,14 @@ export function Navbar() {
               >
                 <LayoutDashboard className="w-4 h-4" />
                 <span>Studio</span>
+              </Link>
+
+              <Link
+                href="/workspaces"
+                className="hidden md:inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-zinc-300 hover:bg-zinc-800 transition"
+              >
+                <Building2 className="w-4 h-4 text-sky-400" />
+                <span>Workspaces</span>
               </Link>
 
               {isAdmin && (
@@ -277,9 +295,21 @@ export function Navbar() {
               </div>
 
               <div className="hidden md:flex items-center gap-2 pl-2 border-l border-zinc-800">
-                <span className="text-xs font-medium text-zinc-300 max-w-[110px] truncate">
+                <Link
+                  href="/settings"
+                  className="text-xs font-medium text-zinc-300 hover:text-white max-w-[110px] truncate transition"
+                  title="Account Settings"
+                >
                   {user.name}
-                </span>
+                </Link>
+                <Link
+                  href="/settings"
+                  className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-white transition"
+                  title="Account Settings"
+                  aria-label="Account Settings"
+                >
+                  <Settings className="w-4 h-4" />
+                </Link>
                 <button
                   onClick={handleLogout}
                   className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-white transition"
@@ -334,9 +364,9 @@ export function Navbar() {
         </form>
       )}
 
-      {/* Mobile Drawer */}
+      {/* Responsive Navigation Drawer (mobile + tablet + <1280px laptops) */}
       {mobileMenuOpen && (
-        <nav className="border-t border-zinc-800 bg-zinc-950 px-4 py-3 md:hidden flex flex-col gap-1">
+        <nav className="border-t border-zinc-800 bg-zinc-950 px-4 py-3 xl:hidden flex flex-col gap-1">
           <Link
             href="/"
             onClick={() => setMobileMenuOpen(false)}
@@ -380,12 +410,28 @@ export function Navbar() {
                 Creator Studio
               </Link>
               <Link
+                href="/workspaces"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-zinc-200 hover:bg-zinc-900"
+              >
+                <Building2 className="w-4 h-4 text-sky-400" />
+                Private Workspaces
+              </Link>
+              <Link
                 href="/studio/upload"
                 onClick={() => setMobileMenuOpen(false)}
                 className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-zinc-200 hover:bg-zinc-900"
               >
                 <Upload className="w-4 h-4" />
                 Upload Video
+              </Link>
+              <Link
+                href="/settings"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-zinc-200 hover:bg-zinc-900"
+              >
+                <Settings className="w-4 h-4" />
+                Account Settings
               </Link>
               {isAdmin && (
                 <Link

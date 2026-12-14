@@ -99,7 +99,9 @@ public sealed class PlaylistEndpoints : IEndpoint
                 pv.Video.CategoryId,
                 pv.Video.Category != null ? pv.Video.Category.Name : "General",
                 pv.Video.ChannelId,
-                pv.Video.Channel != null ? pv.Video.Channel.Name : "Creator"))
+                pv.Video.Channel != null ? pv.Video.Channel.Name : "Creator",
+                pv.Video.Channel != null ? pv.Video.Channel.Handle : null,
+                pv.Video.Channel != null ? pv.Video.Channel.AvatarUrl : null))
             .ToListAsync(ct);
 
         return Results.Ok(new
@@ -177,7 +179,9 @@ public sealed class PlaylistEndpoints : IEndpoint
             .FirstOrDefaultAsync(p => p.Id == id && p.AppUserId == userId.Value, ct);
         if (playlist == null) return Results.NotFound();
 
-        if (!await db.Videos.AnyAsync(v => v.Id == req.VideoId, ct))
+        var (_, allowed, _, _, _) = await WorkspaceAccessHelper.CheckVideoAccessByIdAsync(
+            db, req.VideoId, userId, http.User.IsAdmin(), ct);
+        if (!allowed)
         {
             return Results.NotFound(new { message = "Video not found." });
         }
@@ -226,7 +230,9 @@ public sealed class PlaylistEndpoints : IEndpoint
         var userId = http.User.GetUserId();
         if (userId == null) return Results.Unauthorized();
 
-        if (!await db.Videos.AnyAsync(v => v.Id == videoId, ct))
+        var (_, allowed, _, _, _) = await WorkspaceAccessHelper.CheckVideoAccessByIdAsync(
+            db, videoId, userId, http.User.IsAdmin(), ct);
+        if (!allowed)
         {
             return Results.NotFound(new { message = "Video not found." });
         }

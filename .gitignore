@@ -378,3 +378,8 @@ backend/src/VidPulse.Api/wwwroot/uploads/
 backend/src/VidPulse.Api/wwwroot/hls/
 frontend/test-results/
 frontend/playwright-report/
+
+# Local uploaded media & HLS artifacts
+backend/src/VidPulse.Api/wwwroot/uploads/
+backend/src/VidPulse.Api/wwwroot/hls/
+backend/src/VidPulse.Api/private_uploads/

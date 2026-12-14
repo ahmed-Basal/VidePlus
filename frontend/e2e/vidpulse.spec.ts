@@ -29,13 +29,22 @@ async function loginAsCreator(page: Page) {
   await expect(page.getByLabel("Notifications")).toBeVisible({ timeout: 25_000 });
 }
 
+const apiTokenCache = new Map<string, string>();
+
 async function getApiAccessToken(page: Page, identifier: string, password: string): Promise<string> {
+  const key = `${identifier}:${password}`;
+  const cached = apiTokenCache.get(key);
+  if (cached) return cached;
+
   const res = await page.request.post(`${API_BASE}/api/auth/login`, {
+    headers: { "X-Forwarded-For": "198.51.100.101" },
     data: { identifier, password },
   });
   expect(res.status()).toBe(200);
   const json = await res.json();
-  return json.accessToken as string;
+  const token = json.accessToken as string;
+  apiTokenCache.set(key, token);
+  return token;
 }
 
 test.describe("VidPulse End-to-End Verification", () => {
@@ -95,6 +104,7 @@ test.describe("VidPulse End-to-End Verification", () => {
     await expect(page.getByText(/Full Stack Web Development/i)).toBeVisible();
 
     await page.getByRole("button", { name: "Clear All History" }).click();
+    await page.getByRole("button", { name: "Clear History" }).click();
     await expect(page.getByText("Your watch history is empty")).toBeVisible();
     assertClean();
   });
@@ -127,6 +137,7 @@ test.describe("VidPulse End-to-End Verification", () => {
     await page.getByRole("button", { name: /E2E Playlist/i }).click();
     await expect(page.getByText(/Last To Take Hand Off Jet/i)).toBeVisible();
     await page.getByRole("button", { name: "Delete Playlist" }).click();
+    await page.getByRole("button", { name: "Confirm Delete" }).click();
     await expect(page.getByRole("button", { name: /E2E Playlist/i })).toHaveCount(0);
 
     await page.goto("/watch?id=1");
@@ -265,6 +276,13 @@ test.describe("VidPulse End-to-End Verification", () => {
       );
       expect(overflow, `Horizontal overflow detected on ${route}`).toBe(false);
     }
+    // Tablet / small laptop breakpoint (1024x768) — verify no navigation dead zone
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.goto("/");
+    await page.getByLabel("Toggle menu").click();
+    await expect(page.getByRole("link", { name: "Watch History" })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Playlists/i })).toBeVisible();
+    await page.getByLabel("Toggle menu").click();
     assertClean();
   });
 
@@ -290,9 +308,10 @@ test.describe("VidPulse End-to-End Verification", () => {
     });
     expect(creatorAdminAttempt.status()).toBe(403);
 
+    const modCommentText = `RBAC E2E moderation test comment ${Date.now()}`;
     const createdCommentRes = await page.request.post(`${API_BASE}/api/videos/1/comments`, {
       headers: { Authorization: `Bearer ${creatorToken}` },
-      data: { content: "RBAC E2E moderation test comment" },
+      data: { content: modCommentText },
     });
     expect(createdCommentRes.status()).toBe(201);
     const createdComment = await createdCommentRes.json();
@@ -310,13 +329,18 @@ test.describe("VidPulse End-to-End Verification", () => {
     });
     expect(modAdminAttempt.status()).toBe(403);
 
+    // Verify Moderator sees Delete Comment button in Watch UI (Phase 1 RBAC UI parity)
+    await page.goto("/watch?id=1");
+    await expect(page.getByText(modCommentText)).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByLabel("Delete comment").first()).toBeVisible();
+
     const modDeleteComment = await page.request.delete(`${API_BASE}/api/comments/${createdComment.id}`, {
       headers: { Authorization: `Bearer ${modToken}` },
     });
     expect(modDeleteComment.status()).toBe(200);
 
     await page.goto("/studio");
-    await expect(page.getByRole("heading", { name: /Creator Studio/i })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("button", { name: "Analytics" })).toBeVisible({ timeout: 20_000 });
 
     // Verify Moderator sees RBAC guard on /admin UI, then Sign out cleanly
     await page.goto("/admin");
@@ -334,6 +358,11 @@ test.describe("VidPulse End-to-End Verification", () => {
     await expect(page.getByText(/adminexample@gmail.com/i)).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText(/johan@gmail.com/i)).toBeVisible();
     await expect(page.getByText(/mary@gmail.com/i)).toBeVisible();
+
+    // Verify Phase 1 Email & Health tab in Web Admin UI
+    await page.getByRole("button", { name: /Email & Health/i }).click();
+    await expect(page.getByText(/API Health & Providers/i)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText("Healthy")).toBeVisible();
 
     const adminToken = await getApiAccessToken(page, "adminexample@gmail.com", "password123");
     const catName = `E2E-Cat-${Date.now()}`;
@@ -356,6 +385,291 @@ test.describe("VidPulse End-to-End Verification", () => {
     expect(emailTestRes.status()).toBe(200);
     const emailPayload = await emailTestRes.json();
     expect(typeof emailPayload.mode).toBe("string");
+
+    assertClean();
+  });
+
+  test("9. Phase 2: Public Channels, @handle Routing, Subscriptions Strip & Account Settings", async ({ page }) => {
+    const assertClean = attachRuntimeMonitors(page);
+    await loginAsCreator(page);
+
+    // 1) Click a channel link from the Home feed to open the Public Channel page
+    await page.goto("/");
+    const channelLink = page.locator('a[href^="/channel"][href*="id="]').first();
+    await expect(channelLink).toBeVisible({ timeout: 20_000 });
+    await channelLink.click();
+    await expect(page).toHaveURL(/\/channel\/?\?id=\d+/);
+    await expect(page.getByRole("button", { name: /^Videos/i })).toBeVisible({ timeout: 20_000 });
+
+    // Switch to About tab on the public channel page
+    await page.getByRole("button", { name: /^About$/i }).click();
+    await expect(page.getByText(/Channel Stats/i)).toBeVisible({ timeout: 10_000 });
+
+    // 2) Verify /channel/@handle and /@handle SPA rewrites resolve cleanly
+    const publicChRes = await page.request.get(`${API_BASE}/api/channels/1`);
+    expect(publicChRes.status()).toBe(200);
+    const publicCh = await publicChRes.json();
+    if (publicCh.handle) {
+      await page.goto(`/@${publicCh.handle}`);
+      await expect(page.getByRole("heading", { name: publicCh.name })).toBeVisible({ timeout: 20_000 });
+    }
+
+    // 3) Verify Subscriptions page renders cleanly (and shows Subscribed Channels strip when subscribed)
+    await page.goto("/subscriptions");
+    await expect(page.getByRole("heading", { name: /Subscriptions/i })).toBeVisible({ timeout: 15_000 });
+
+    // 4) Open /settings, update Bio, verify Active Sessions tab, and restore Bio cleanly
+    await page.goto("/settings");
+    await expect(page.getByRole("heading", { name: /Account Settings/i })).toBeVisible({ timeout: 15_000 });
+
+    const bioInput = page.locator("textarea").first();
+    const originalBio = await bioInput.inputValue();
+    const testBio = `E2E bio check ${Date.now()}`;
+    await bioInput.fill(testBio);
+    await page.getByRole("button", { name: /Save Profile/i }).click();
+    await expect(page.getByText(/Profile updated/i)).toBeVisible({ timeout: 15_000 });
+
+    // Restore original bio
+    await bioInput.fill(originalBio);
+    await page.getByRole("button", { name: /Save Profile/i }).click();
+    await expect(page.getByText(/Profile updated/i).first()).toBeVisible({ timeout: 15_000 });
+
+    // Security tab -> Active Sessions list renders
+    await page.getByRole("button", { name: /Security & Sessions/i }).click();
+    await expect(page.getByRole("heading", { name: /Active Sessions/i })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("heading", { name: /Change Password/i })).toBeVisible();
+
+    // Danger Zone tab renders delete confirmation form
+    await page.getByRole("button", { name: /Danger Zone/i }).click();
+    await expect(page.getByRole("button", { name: /Delete My Account/i })).toBeVisible();
+
+    assertClean();
+  });
+
+  test("10. Phase 7: Private Workspace SaaS — Create, Invite, Private Upload, Isolation, Watermark, Course Progress & CSV", async ({ page }) => {
+    const assertClean = attachRuntimeMonitors(page);
+    await page.setExtraHTTPHeaders({ "X-Forwarded-For": "198.51.100.250" });
+
+    // 1) Sign in as Admin and create a new Private Workspace
+    await page.goto("/login");
+    await page.getByRole("button", { name: /Admin/i }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page.getByLabel("Notifications")).toBeVisible({ timeout: 25_000 });
+
+    await page.goto("/workspaces");
+    await expect(page.getByRole("heading", { name: /Private Workspaces/i })).toBeVisible({ timeout: 15_000 });
+
+    const wsName = `E2E SaaS Academy ${Date.now()}`;
+    await page.getByRole("button", { name: /New Workspace/i }).click();
+    await page.locator("#ws-name").fill(wsName);
+    await page.locator("#ws-desc").fill("Automated E2E B2B workspace");
+    await page.getByRole("button", { name: "Create Workspace" }).click();
+
+    await expect(page).toHaveURL(/\/workspace\/?\?id=\d+/, { timeout: 20_000 });
+    const wsId = Number(new URL(page.url()).searchParams.get("id"));
+    expect(wsId).toBeGreaterThan(0);
+
+    // 2) Upgrade workspace to Team via Billing & Plan tab (signed webhook) & Generate Invite Link
+    await page.getByRole("tab", { name: /Billing & Plan/i }).click();
+    await page.getByRole("button", { name: "Upgrade to Team" }).click();
+    await expect(page.getByText(/Plan upgraded via verified billing webhook!/i)).toBeVisible({ timeout: 15_000 });
+
+    await page.getByRole("tab", { name: /Members & Invites/i }).click();
+    await page.getByRole("button", { name: /Generate Invite/i }).click();
+    const inviteCodeEl = page.getByTestId("generated-invite-url");
+    await expect(inviteCodeEl).toBeVisible({ timeout: 15_000 });
+    const inviteUrl = (await inviteCodeEl.textContent())!.trim();
+    const invitePath = new URL(inviteUrl).pathname + new URL(inviteUrl).search;
+
+    // 3) Upload a private MP4 lesson into the workspace
+    await page.getByRole("link", { name: /Upload Private Lesson/i }).click();
+    await expect(page).toHaveURL(new RegExp(`/studio/upload/?\\?workspaceId=${wsId}`), { timeout: 15_000 });
+
+    const lessonTitle = `Confidential E2E Lesson ${Date.now()}`;
+    await page.getByPlaceholder("How to build Vertical Slices in .NET 10").fill(lessonTitle);
+
+    // Minimal valid MP4 header ('ftypisom') so magic-byte inspection passes
+    const minimalMp4 = Buffer.alloc(64);
+    minimalMp4.writeUInt32BE(24, 0);
+    minimalMp4.write("ftypisom", 4, "ascii");
+    await page.locator('input[type="file"][accept="video/*"]').setInputFiles({
+      name: "e2e-private-lesson.mp4",
+      mimeType: "video/mp4",
+      buffer: minimalMp4,
+    });
+    await expect(page.getByText(/Video uploaded!/i)).toBeVisible({ timeout: 20_000 });
+
+    await page.getByRole("button", { name: "Publish Video" }).click();
+    await expect(page).toHaveURL(/\/watch\/?\?id=\d+/, { timeout: 20_000 });
+    const privateVideoId = Number(new URL(page.url()).searchParams.get("id"));
+    expect(privateVideoId).toBeGreaterThan(0);
+
+    // 4) Verify Tenant Isolation & Signed Stream Security
+    const guestFeed = await page.request.get(`${API_BASE}/api/videos?pageSize=50`);
+    expect(guestFeed.status()).toBe(200);
+    expect(await guestFeed.text()).not.toContain(lessonTitle);
+
+    const unsignedStream = await page.request.get(`${API_BASE}/api/videos/${privateVideoId}/stream`);
+    expect(unsignedStream.status()).toBe(403);
+
+    // 5) Sign out Admin, sign in as Mary (non-member), accept invite, verify watermark & completion
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page.getByRole("link", { name: "Sign in" }).first()).toBeVisible({ timeout: 15_000 });
+    await page.goto("/login");
+    await page.getByRole("button", { name: /Moderator/i }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page.getByLabel("Notifications")).toBeVisible({ timeout: 25_000 });
+
+    await page.goto(invitePath);
+    await page.getByRole("button", { name: /Accept & Join Workspace/i }).click();
+    await expect(page).toHaveURL(new RegExp(`/workspace/?\\?id=${wsId}`), { timeout: 20_000 });
+
+    await page.goto(`/watch?id=${privateVideoId}`);
+    await expect(page.getByRole("heading", { name: lessonTitle })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("player-watermark")).toContainText("mary@gmail.com", { timeout: 15_000 });
+
+    // Record >= 90% completion for Mary and verify Completed badge
+    const maryToken = await getApiAccessToken(page, "mary@gmail.com", "Mary@123");
+    const histRes = await page.request.post(`${API_BASE}/api/history/${privateVideoId}`, {
+      headers: { Authorization: `Bearer ${maryToken}` },
+      data: { progressSeconds: 95, durationSeconds: 100, watchedDeltaSeconds: 30 },
+    });
+    expect(histRes.status()).toBe(200);
+
+    await page.reload();
+    await expect(page.getByText("Completed", { exact: true })).toBeVisible({ timeout: 15_000 });
+
+    // 6) Sign out Mary, sign back in as Admin, create Course, verify Progress Table & CSV Export, then cleanup
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page.getByRole("link", { name: "Sign in" }).first()).toBeVisible({ timeout: 15_000 });
+    await page.goto("/login");
+    await page.getByRole("button", { name: /Admin/i }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page.getByRole("link", { name: "Admin", exact: true }).first()).toBeVisible({ timeout: 25_000 });
+
+    await page.goto(`/workspace?id=${wsId}`);
+    await page.getByRole("tab", { name: /Courses & Progress/i }).click();
+    await page.locator("#course-name").fill("E2E Compliance Track");
+    await page.getByRole("button", { name: /Create Course/i }).click();
+    await expect(page.getByRole("heading", { name: "E2E Compliance Track" })).toBeVisible({ timeout: 15_000 });
+
+    await page.getByRole("button", { name: /\+ Add Lesson/i }).click();
+    await expect(page.getByText("mary@gmail.com")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText("100%")).toBeVisible({ timeout: 15_000 });
+
+    // Verify CSV Export endpoint
+    const adminToken = await getApiAccessToken(page, "adminexample@gmail.com", "password123");
+    const wsDetailRes = await page.request.get(`${API_BASE}/api/workspaces/${wsId}`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    const wsDetail = await wsDetailRes.json();
+    const courseId = wsDetail.courses[0].id as number;
+    const csvRes = await page.request.get(`${API_BASE}/api/workspaces/${wsId}/courses/${courseId}/progress/export`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(csvRes.status()).toBe(200);
+    expect(await csvRes.text()).toContain("mary@gmail.com");
+
+    // Cleanup workspace via Settings tab
+    await page.getByRole("tab", { name: /Settings/i }).click();
+    await page.getByRole("button", { name: "Delete Workspace" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Delete Workspace" }).click();
+    await expect(page).toHaveURL(/\/workspaces/, { timeout: 20_000 });
+
+    assertClean();
+  });
+
+  test("11. Phase 8: Commercial SaaS — Plan/Feature 402 Gate, Signed Billing Webhook, Audit Logs, Tenant Suspend Kill Switch & Verifiable Certificate", async ({ page }) => {
+    const assertClean = attachRuntimeMonitors(page);
+    await page.setExtraHTTPHeaders({ "X-Forwarded-For": "198.51.100.251" });
+
+    // 1) Sign in as Creator (johan) and create a Free workspace
+    await page.goto("/login");
+    await page.getByRole("button", { name: /Creator/i }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page.getByLabel("Notifications")).toBeVisible({ timeout: 25_000 });
+
+    await page.goto("/workspaces");
+    const wsName = `Phase 8 SaaS ${Date.now()}`;
+    await page.getByRole("button", { name: /New Workspace/i }).click();
+    await page.locator("#ws-name").fill(wsName);
+    await page.getByRole("button", { name: "Create Workspace" }).click();
+    await expect(page).toHaveURL(/\/workspace\/?\?id=\d+/, { timeout: 20_000 });
+    const wsId = Number(new URL(page.url()).searchParams.get("id"));
+
+    // 2) Verify Free tier 402 Feature Gate on Branding & CSV Export
+    const johanToken = await getApiAccessToken(page, "johan@gmail.com", "johan123");
+    const freeBrandRes = await page.request.put(`${API_BASE}/api/workspaces/${wsId}`, {
+      headers: { Authorization: `Bearer ${johanToken}` },
+      data: { name: wsName, brandPrimaryColor: "#10b981" },
+    });
+    expect(freeBrandRes.status()).toBe(402);
+
+    // Create a course and verify "Upgrade to Export CSV" gate button appears on Free tier
+    await page.getByRole("tab", { name: /Courses & Progress/i }).click();
+    await page.locator("#course-name").fill("SaaS Certification Track");
+    await page.getByRole("button", { name: /Create Course/i }).click();
+    await expect(page.getByRole("button", { name: /Upgrade to Export CSV/i })).toBeVisible({ timeout: 15_000 });
+
+    // 3) Upgrade to Team via Billing & Plan tab (signed webhook) & verify Audit Logs
+    await page.getByRole("tab", { name: /Billing & Plan/i }).click();
+    await page.getByRole("button", { name: "Upgrade to Team" }).click();
+    await expect(page.getByText(/Plan upgraded via verified billing webhook!/i)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/Team \(Active\)/i)).toBeVisible({ timeout: 10_000 });
+
+    await page.getByRole("tab", { name: /Audit Logs/i }).click();
+    await expect(page.getByText("billing.checkout.session.completed")).toBeVisible({ timeout: 15_000 });
+
+    // 4) Publish a lesson, add to course, complete 100%, and claim verifiable Certificate
+    await page.getByRole("link", { name: /Upload Private Lesson/i }).click();
+    await expect(page).toHaveURL(new RegExp(`/studio/upload/?\\?workspaceId=${wsId}`), { timeout: 15_000 });
+    await page.getByPlaceholder("How to build Vertical Slices in .NET 10").fill("Cert Lesson 1");
+    await page.getByPlaceholder("https://www.youtube.com/watch?v=...").fill("https://www.youtube.com/watch?v=nu_pCVPKzTk");
+    await page.getByRole("button", { name: "Publish Video" }).click();
+    await expect(page).toHaveURL(/\/watch\/?\?id=\d+/, { timeout: 20_000 });
+    const lessonId = Number(new URL(page.url()).searchParams.get("id"));
+
+    await page.goto(`/workspace?id=${wsId}`);
+    await page.getByRole("tab", { name: /Courses & Progress/i }).click();
+    await page.getByRole("button", { name: /\+ Add Lesson/i }).click();
+
+    const histRes = await page.request.post(`${API_BASE}/api/history/${lessonId}`, {
+      headers: { Authorization: `Bearer ${johanToken}` },
+      data: { progressSeconds: 95, durationSeconds: 100, watchedDeltaSeconds: 30 },
+    });
+    expect(histRes.status()).toBe(200);
+
+    await page.reload();
+    await page.getByRole("tab", { name: /Courses & Progress/i }).click();
+    await page.getByRole("button", { name: /Claim Certificate/i }).click();
+    await expect(page).toHaveURL(/\/certificate\/?\?code=VP-/, { timeout: 20_000 });
+    await expect(page.getByText("Verified Certificate of Completion")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText("SaaS Certification Track")).toBeVisible();
+
+    // 5) Admin opens SaaS Tenants tab, suspends & unsuspends tenant, then cleans up
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page.getByRole("link", { name: "Sign in" }).first()).toBeVisible({ timeout: 15_000 });
+    await page.goto("/login");
+    await page.getByRole("button", { name: /Admin/i }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page.getByRole("link", { name: "Admin", exact: true }).first()).toBeVisible({ timeout: 25_000 });
+
+    await page.goto("/admin");
+    await page.getByRole("button", { name: /SaaS Tenants/i }).click();
+    await expect(page.getByText("Estimated MRR")).toBeVisible({ timeout: 15_000 });
+    const tenantRow = page.locator("tr", { hasText: wsName });
+    await expect(tenantRow).toBeVisible({ timeout: 15_000 });
+    await tenantRow.getByRole("button", { name: "Suspend", exact: true }).click();
+    await expect(tenantRow.getByText("Suspended", { exact: true })).toBeVisible({ timeout: 15_000 });
+    await tenantRow.getByRole("button", { name: "Unsuspend", exact: true }).click();
+    await expect(tenantRow.getByText("Active", { exact: true })).toBeVisible({ timeout: 15_000 });
+
+    // Cleanup test workspace
+    const adminToken = await getApiAccessToken(page, "adminexample@gmail.com", "password123");
+    const delWsRes = await page.request.delete(`${API_BASE}/api/workspaces/${wsId}`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(delWsRes.status()).toBe(200);
 
     assertClean();
   });
