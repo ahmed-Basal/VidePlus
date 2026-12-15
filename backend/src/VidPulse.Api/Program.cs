@@ -9,7 +9,9 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
+using Npgsql;
 using VidPulse.Api.Common;
 using VidPulse.Api.Infrastructure.Auth;
 using VidPulse.Api.Infrastructure.Data;
@@ -18,7 +20,15 @@ using VidPulse.Api.Infrastructure.Notifications;
 using VidPulse.Api.Infrastructure.Storage;
 using VidPulse.Api.Infrastructure.Streaming;
 
+AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
+
 var builder = WebApplication.CreateBuilder(args);
+
+var railwayPort = Environment.GetEnvironmentVariable("PORT");
+if (!string.IsNullOrWhiteSpace(railwayPort))
+{
+    builder.WebHost.UseUrls($"http://0.0.0.0:{railwayPort}");
+}
 
 var keyVaultUri = builder.Configuration["KeyVaultUri"];
 if (!string.IsNullOrWhiteSpace(keyVaultUri))
@@ -40,17 +50,36 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     // Trust only loopback and RFC1918/link-local reverse proxies (e.g. Azure App Service frontend load balancer),
     // preventing arbitrary internet clients from spoofing X-Forwarded-For to bypass rate limits.
     options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("10.0.0.0"), 8));
+    options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("100.64.0.0"), 10));
     options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("172.16.0.0"), 12));
     options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("192.168.0.0"), 16));
     options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("169.254.0.0"), 16));
+    options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("fc00::"), 7));
 });
 
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? throw new InvalidOperationException("ConnectionStrings:DefaultConnection is required.");
+var rawDatabaseUrl = Environment.GetEnvironmentVariable("DATABASE_URL");
+var rawConnectionString = !string.IsNullOrWhiteSpace(rawDatabaseUrl)
+    ? rawDatabaseUrl
+    : builder.Configuration.GetConnectionString("DefaultConnection")
+        ?? throw new InvalidOperationException("DATABASE_URL or ConnectionStrings:DefaultConnection is required.");
 
-builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlServer(connectionString, sql =>
-        sql.EnableRetryOnFailure(maxRetryCount: 5, maxRetryDelay: TimeSpan.FromSeconds(15), errorNumbersToAdd: null)));
+var usePostgres = rawConnectionString.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase)
+    || rawConnectionString.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase)
+    || rawConnectionString.Contains("Host=", StringComparison.OrdinalIgnoreCase);
+
+if (usePostgres)
+{
+    var npgsqlConnectionString = BuildPostgresConnectionString(rawConnectionString);
+    builder.Services.AddDbContext<AppDbContext>(options =>
+        options.UseNpgsql(npgsqlConnectionString, npgsql =>
+            npgsql.EnableRetryOnFailure(maxRetryCount: 5, maxRetryDelay: TimeSpan.FromSeconds(10), errorCodesToAdd: null)));
+}
+else
+{
+    builder.Services.AddDbContext<AppDbContext>(options =>
+        options.UseSqlServer(rawConnectionString, sql =>
+            sql.EnableRetryOnFailure(maxRetryCount: 5, maxRetryDelay: TimeSpan.FromSeconds(15), errorNumbersToAdd: null)));
+}
 
 builder.Services.AddIdentityCore<AppUser>(options =>
 {
@@ -110,6 +139,15 @@ var allowedOriginsList = new HashSet<string>(
     builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
         ?? ["http://localhost:3000", "https://vidpulse-web-ahmed.azurewebsites.net"],
     StringComparer.OrdinalIgnoreCase);
+
+var extraCorsCsv = builder.Configuration["Cors:ExtraOrigins"];
+if (!string.IsNullOrWhiteSpace(extraCorsCsv))
+{
+    foreach (var origin in extraCorsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+    {
+        allowedOriginsList.Add(origin.TrimEnd('/'));
+    }
+}
 
 var configuredFrontendUrl = builder.Configuration["Frontend:BaseUrl"];
 if (!string.IsNullOrWhiteSpace(configuredFrontendUrl))
@@ -219,10 +257,24 @@ builder.WebHost.ConfigureKestrel(options =>
 
 var app = builder.Build();
 
+var webRootPath = app.Environment.WebRootPath;
+if (string.IsNullOrWhiteSpace(webRootPath))
+{
+    webRootPath = Path.Combine(app.Environment.ContentRootPath, "wwwroot");
+}
+Directory.CreateDirectory(webRootPath);
+app.Environment.WebRootPath = webRootPath;
+
 app.UseForwardedHeaders();
 app.UseExceptionHandler();
-app.UseHttpsRedirection();
-app.UseStaticFiles();
+if (string.IsNullOrWhiteSpace(railwayPort))
+{
+    app.UseHttpsRedirection();
+}
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new PhysicalFileProvider(webRootPath)
+});
 app.UseCors("Frontend");
 app.UseRateLimiter();
 app.UseAuthentication();
@@ -244,9 +296,10 @@ app.MapGet("/health", async (AppDbContext db, IEmailService emailService, IConfi
     {
         status = dbConnected ? "Healthy" : "Unhealthy",
         database = dbConnected ? "Connected" : "Unreachable",
+        databaseProvider = db.Database.IsNpgsql() ? "PostgreSQL" : db.Database.IsSqlServer() ? "SqlServer" : "SQLite",
         app = "VidPulse.Api",
         architecture = "Feature-First Vertical Slice (.NET 10 Minimal APIs)",
-        cloud = "Azure",
+        cloud = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RAILWAY_ENVIRONMENT")) ? "Railway" : "Azure",
         sseEnabled = true,
         emailProvider = emailService.ActiveProvider,
         emailConfigured = emailService.IsConfigured,
@@ -288,5 +341,29 @@ using (var scope = app.Services.CreateScope())
 }
 
 app.Run();
+
+static string BuildPostgresConnectionString(string raw)
+{
+    if (!raw.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase) &&
+        !raw.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase))
+    {
+        return raw;
+    }
+
+    var uri = new Uri(raw);
+    var userInfo = uri.UserInfo.Split(':', 2);
+    var csb = new NpgsqlConnectionStringBuilder
+    {
+        Host = uri.Host,
+        Port = uri.Port > 0 ? uri.Port : 5432,
+        Username = Uri.UnescapeDataString(userInfo[0]),
+        Password = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : string.Empty,
+        Database = uri.AbsolutePath.TrimStart('/'),
+        Pooling = true,
+        SslMode = SslMode.Prefer
+    };
+
+    return csb.ConnectionString;
+}
 
 public partial class Program { }

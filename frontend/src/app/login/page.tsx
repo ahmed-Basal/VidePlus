@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { PlaySquare, Loader2 } from "lucide-react";
-import { apiFetch, setAuthSession } from "@/lib/api";
+import { apiFetch, resolveApiUrl, setAuthSession } from "@/lib/api";
 import type { AuthResponse } from "@/lib/types";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useUiStore } from "@/stores/useUiStore";
@@ -25,6 +26,13 @@ export default function LoginPage() {
   const router = useRouter();
   const setUser = useAuthStore((s) => s.setUser);
   const addToast = useUiStore((s) => s.addToast);
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [activeQuickEmail, setActiveQuickEmail] = useState<string | null>(null);
+  const [slowHint, setSlowHint] = useState(false);
+
+  useEffect(() => {
+    fetch(resolveApiUrl("/health"), { cache: "no-store" }).catch(() => {});
+  }, []);
 
   const {
     register,
@@ -36,7 +44,13 @@ export default function LoginPage() {
     resolver: zodResolver(loginSchema),
   });
 
+  const busy = isSubmitting || isLoggingIn;
+
   const onSubmit = async (values: LoginFormValues) => {
+    if (isLoggingIn) return;
+    setIsLoggingIn(true);
+    setSlowHint(false);
+    const timer = setTimeout(() => setSlowHint(true), 2500);
     try {
       const res = await apiFetch<AuthResponse>("/api/auth/login", {
         method: "POST",
@@ -56,6 +70,11 @@ export default function LoginPage() {
       setError("root", {
         message: err instanceof Error ? err.message : "Invalid credentials",
       });
+    } finally {
+      clearTimeout(timer);
+      setIsLoggingIn(false);
+      setActiveQuickEmail(null);
+      setSlowHint(false);
     }
   };
 
@@ -65,6 +84,8 @@ export default function LoginPage() {
   };
 
   const quickLogin = async (identifier: string, password: string) => {
+    if (busy) return;
+    setActiveQuickEmail(identifier);
     quickFill(identifier, password);
     await onSubmit({ identifier, password });
   };
@@ -134,11 +155,11 @@ export default function LoginPage() {
 
           <button
             type="submit"
-            disabled={isSubmitting}
+            disabled={busy}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-red-600 py-2.5 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50 transition"
           >
-            {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
-            Sign in
+            {busy && <Loader2 className="w-4 h-4 animate-spin" />}
+            {busy ? (slowHint ? "Connecting to server..." : "Signing in...") : "Sign in"}
           </button>
         </form>
 
@@ -188,11 +209,12 @@ export default function LoginPage() {
                 </button>
                 <button
                   type="button"
-                  disabled={isSubmitting}
+                  disabled={busy}
                   onClick={() => quickLogin(acc.email, acc.pass)}
-                  className="shrink-0 rounded-md bg-zinc-800 px-2.5 py-1 text-[11px] font-semibold text-zinc-100 hover:bg-red-600 transition disabled:opacity-50"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-zinc-800 px-2.5 py-1 text-[11px] font-semibold text-zinc-100 hover:bg-red-600 transition disabled:opacity-50"
                 >
-                  Quick Login
+                  {activeQuickEmail === acc.email && <Loader2 className="w-3 h-3 animate-spin" />}
+                  {activeQuickEmail === acc.email ? "Signing in..." : "Quick Login"}
                 </button>
               </div>
             ))}

@@ -167,7 +167,9 @@ public sealed class AuthEndpoints : IEndpoint
         }
 
         var id = req.Identifier.Trim();
-        var user = await userManager.FindByEmailAsync(id) ?? await userManager.FindByNameAsync(id);
+        var user = id.Contains('@')
+            ? await userManager.FindByEmailAsync(id) ?? await userManager.FindByNameAsync(id)
+            : await userManager.FindByNameAsync(id) ?? await userManager.FindByEmailAsync(id);
         if (user == null)
         {
             return Results.Unauthorized();
@@ -186,7 +188,10 @@ public sealed class AuthEndpoints : IEndpoint
             return Results.Unauthorized();
         }
 
-        await userManager.ResetAccessFailedCountAsync(user);
+        if (user.AccessFailedCount > 0)
+        {
+            await userManager.ResetAccessFailedCountAsync(user);
+        }
 
         var roles = await userManager.GetRolesAsync(user);
         var channel = await db.Channels.AsNoTracking().FirstOrDefaultAsync(c => c.AppUserId == user.Id, ct);

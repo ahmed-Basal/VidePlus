@@ -1,0 +1,9 @@
+**/bin/
+**/obj/
+**/.vs/
+**/wwwroot/uploads/
+**/private_uploads/
+*.db
+*.sqlite
+*.log
+tests/

@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/watch/:id", "destination": "/watch/index.html" },
+    { "source": "/studio/edit/:id", "destination": "/studio/edit/index.html" },
+    { "source": "/channel/:id", "destination": "/channel/index.html" },
+    { "source": "/@:handle", "destination": "/channel/index.html" },
+    { "source": "/workspace/:id", "destination": "/workspace/index.html" },
+    { "source": "/invite/:token", "destination": "/invite/index.html" },
+    { "source": "/certificate/:code", "destination": "/certificate/index.html" }
+  ]
+}

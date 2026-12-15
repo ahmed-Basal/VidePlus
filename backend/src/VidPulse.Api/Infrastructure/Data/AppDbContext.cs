@@ -31,6 +31,7 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, int>
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+        var isPostgres = Database.IsNpgsql();
 
         builder.Entity<Subscription>(entity =>
         {
@@ -49,7 +50,7 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, int>
             entity.HasIndex(c => c.Handle)
                 .IsUnique()
                 .HasDatabaseName("UX_Channals_Handle")
-                .HasFilter("[Handle] IS NOT NULL");
+                .HasFilter(isPostgres ? "\"Handle\" IS NOT NULL" : "[Handle] IS NOT NULL");
         });
 
         builder.Entity<Video>(entity =>
@@ -146,7 +147,7 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, int>
             entity.HasIndex(p => p.AppUserId)
                 .IsUnique()
                 .HasDatabaseName("UX_Playlists_AppUserId_WatchLater")
-                .HasFilter("[IsWatchLater] = 1");
+                .HasFilter(isPostgres ? "\"IsWatchLater\" = TRUE" : "[IsWatchLater] = 1");
             entity.HasOne(p => p.Workspace)
                 .WithMany(w => w.Courses)
                 .HasForeignKey(p => p.WorkspaceId)
