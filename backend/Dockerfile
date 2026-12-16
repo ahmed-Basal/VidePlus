@@ -8,6 +8,8 @@ COPY src/VidPulse.Api/ src/VidPulse.Api/
 RUN dotnet publish src/VidPulse.Api/VidPulse.Api.csproj -c Release -o /app/publish /p:UseAppHost=false
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+LABEL org.opencontainers.image.source="https://github.com/ahmed-Basal/VidePlus"
+LABEL org.opencontainers.image.description="VidPulse .NET 10 Vertical Slice API"
 WORKDIR /app
 
 COPY --from=build /app/publish .
