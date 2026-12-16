@@ -133,10 +133,10 @@ export const vidpulseApi = createApi({
       invalidatesTags: ['Sessions'],
     }),
     getSessions: builder.query<SessionDto[], string | null | void>({
-      query: (currentRefreshToken) =>
-        currentRefreshToken
-          ? `/api/auth/sessions?currentRefreshToken=${encodeURIComponent(currentRefreshToken)}`
-          : '/api/auth/sessions',
+      query: (currentRefreshToken) => ({
+        url: '/api/auth/sessions',
+        headers: currentRefreshToken ? { 'X-Refresh-Token': currentRefreshToken } : undefined,
+      }),
       providesTags: ['Sessions'],
     }),
     revokeSession: builder.mutation<{ success: boolean }, number>({
@@ -148,10 +148,9 @@ export const vidpulseApi = createApi({
       string | null | void
     >({
       query: (currentRefreshToken) => ({
-        url: currentRefreshToken
-          ? `/api/auth/sessions?currentRefreshToken=${encodeURIComponent(currentRefreshToken)}`
-          : '/api/auth/sessions',
+        url: '/api/auth/sessions',
         method: 'DELETE',
+        headers: currentRefreshToken ? { 'X-Refresh-Token': currentRefreshToken } : undefined,
       }),
       invalidatesTags: ['Sessions'],
     }),

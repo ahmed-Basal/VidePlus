@@ -454,11 +454,14 @@ public sealed class IntegrationTests
         Assert.Equal("Settings User Updated", profDoc.RootElement.GetProperty("name").GetString());
         Assert.Equal("Building VidPulse!", profDoc.RootElement.GetProperty("bio").GetString());
 
-        // List active sessions -> should see 2 sessions
-        var sessRes = await client.SendAsync(Authed(HttpMethod.Get, $"/api/auth/sessions?currentRefreshToken={Uri.EscapeDataString(refreshA)}", tokenA));
+        // List active sessions -> should see 2 sessions (token passed via header, never query string)
+        var sessReq = Authed(HttpMethod.Get, "/api/auth/sessions", tokenA);
+        sessReq.Headers.Add("X-Refresh-Token", refreshA);
+        var sessRes = await client.SendAsync(sessReq);
         Assert.Equal(HttpStatusCode.OK, sessRes.StatusCode);
         using var sessDoc = JsonDocument.Parse(await sessRes.Content.ReadAsStringAsync());
         Assert.Equal(2, sessDoc.RootElement.GetArrayLength());
+        Assert.Contains(sessDoc.RootElement.EnumerateArray(), s => s.GetProperty("isCurrent").GetBoolean());
 
         // Change password -> revokes other session (refreshB) while keeping refreshA valid
         var chPass = await client.SendAsync(Authed(HttpMethod.Post, "/api/auth/change-password", tokenA, new

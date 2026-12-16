@@ -64,6 +64,34 @@ public static partial class InputValidation
         return slug.Length > 48 ? slug[..48].TrimEnd('-') : slug;
     }
 
+    public static bool IsAllowedVideoExtension(string? ext) =>
+        !string.IsNullOrWhiteSpace(ext) && AllowedVideoExtensions.Contains(ext.Trim());
+
+    public static bool IsAllowedImageExtension(string? ext) =>
+        !string.IsNullOrWhiteSpace(ext) && AllowedImageExtensions.Contains(ext.Trim());
+
+    public static bool IsPrivateMediaUrl(string? url, string? privateBlobContainer = null)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return false;
+        var trimmed = url.Trim();
+        if (trimmed.StartsWith("private://", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        var container = string.IsNullOrWhiteSpace(privateBlobContainer)
+            ? "vidpulse-private-videos"
+            : privateBlobContainer.Trim().Trim('/');
+
+        if (Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) &&
+            uri.Host.EndsWith(".blob.core.windows.net", StringComparison.OrdinalIgnoreCase))
+        {
+            var segments = uri.AbsolutePath.TrimStart('/').Split('/', 2);
+            if (segments.Length >= 1 && string.Equals(segments[0], container, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
+    }
+
     public static bool IsSafeMediaUrl(string? url)
     {
         if (string.IsNullOrWhiteSpace(url)) return false;

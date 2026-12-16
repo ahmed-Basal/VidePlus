@@ -951,13 +951,13 @@ public sealed class WorkspaceEndpoints : IEndpoint
             return Results.BadRequest(new { message = "This invitation has expired or been revoked." });
         }
 
-        var userEmail = await db.Users.AsNoTracking()
+        var userEmail = (await db.Users.AsNoTracking()
             .Where(u => u.Id == userId.Value)
-            .Select(u => u.Email ?? string.Empty)
-            .FirstOrDefaultAsync(ct);
+            .Select(u => u.Email)
+            .FirstOrDefaultAsync(ct))?.Trim() ?? string.Empty;
 
         if (!string.IsNullOrWhiteSpace(invite.InvitedEmail) &&
-            !string.Equals(invite.InvitedEmail, userEmail.Trim(), StringComparison.OrdinalIgnoreCase))
+            !string.Equals(invite.InvitedEmail, userEmail, StringComparison.OrdinalIgnoreCase))
         {
             return Results.Json(
                 new { message = "This invitation was issued for a different email address." },
@@ -965,7 +965,7 @@ public sealed class WorkspaceEndpoints : IEndpoint
         }
 
         if (!string.IsNullOrWhiteSpace(invite.Workspace.AllowedEmailDomain) &&
-            !userEmail.Trim().EndsWith($"@{invite.Workspace.AllowedEmailDomain}", StringComparison.OrdinalIgnoreCase))
+            !userEmail.EndsWith($"@{invite.Workspace.AllowedEmailDomain}", StringComparison.OrdinalIgnoreCase))
         {
             return Results.Json(
                 new { message = $"This workspace requires an @{invite.Workspace.AllowedEmailDomain} email address." },
@@ -1261,6 +1261,11 @@ public sealed class WorkspaceEndpoints : IEndpoint
         var userId = http.User.GetUserId();
         if (userId == null) return Results.Unauthorized();
 
+        // Enforce tenant authorization BEFORE checking plan tier to prevent unauthorized 402 plan enumeration
+        var (authorized, data) = await BuildCourseProgressAsync(id, courseId, userId.Value, http.User.IsAdmin(), db, ct);
+        if (!authorized) return Results.Forbid();
+        if (data == null) return Results.NotFound(new { message = "Course not found." });
+
         var wsPlan = await db.Workspaces.AsNoTracking()
             .Where(w => w.Id == id)
             .Select(w => w.PlanTier)
@@ -1272,10 +1277,6 @@ public sealed class WorkspaceEndpoints : IEndpoint
                 new { message = "CSV compliance export requires Team or Academy plan." },
                 statusCode: StatusCodes.Status402PaymentRequired);
         }
-
-        var (authorized, data) = await BuildCourseProgressAsync(id, courseId, userId.Value, http.User.IsAdmin(), db, ct);
-        if (!authorized) return Results.Forbid();
-        if (data == null) return Results.NotFound(new { message = "Course not found." });
 
         await WorkspaceAuditLogger.LogAsync(
             db,
@@ -1399,6 +1400,10 @@ public sealed class WorkspaceEndpoints : IEndpoint
         }
 
         var ext = Path.GetExtension(req.FileName);
+        if (!InputValidation.IsAllowedVideoExtension(ext))
+        {
+            return Results.BadRequest(new { message = $"Unsupported video file extension '{ext}'." });
+        }
         var sas = await storage.TryCreateBlobWriteSasUrlAsync(ext, TimeSpan.FromMinutes(15), ct);
         if (sas == null)
         {

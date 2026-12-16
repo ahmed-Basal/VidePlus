@@ -75,8 +75,9 @@ export default function SettingsPage() {
     queryKey: ["auth", "sessions"],
     queryFn: () => {
       const rt = getFallbackRefreshToken();
-      const qs = rt ? `?currentRefreshToken=${encodeURIComponent(rt)}` : "";
-      return apiFetch<SessionDto[]>(`/api/auth/sessions${qs}`);
+      return apiFetch<SessionDto[]>("/api/auth/sessions", {
+        headers: rt ? { "X-Refresh-Token": rt } : undefined,
+      });
     },
     enabled: !!user && tab === "security",
   });
@@ -98,9 +99,9 @@ export default function SettingsPage() {
   const revokeOthersMutation = useMutation({
     mutationFn: () => {
       const rt = getFallbackRefreshToken();
-      const qs = rt ? `?currentRefreshToken=${encodeURIComponent(rt)}` : "";
-      return apiFetch<{ revokedCount: number }>(`/api/auth/sessions${qs}`, {
+      return apiFetch<{ revokedCount: number }>("/api/auth/sessions", {
         method: "DELETE",
+        headers: rt ? { "X-Refresh-Token": rt } : undefined,
       });
     },
     onSuccess: (res) => {

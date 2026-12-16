@@ -69,6 +69,7 @@ public sealed class BillingEndpoints : IEndpoint
         HttpContext http,
         AppDbContext db,
         IConfiguration config,
+        IWebHostEnvironment env,
         CancellationToken ct)
     {
         var userId = http.User.GetUserId();
@@ -89,6 +90,22 @@ public sealed class BillingEndpoints : IEndpoint
             return Results.BadRequest(new { message = "TargetPlan must be Team or Academy." });
         }
 
+        var hasStripe = !string.IsNullOrWhiteSpace(config["Stripe:SecretKey"]);
+        if (hasStripe)
+        {
+            return Results.Json(
+                new { message = "Stripe Checkout session creation must be handled by the configured payment provider; sandbox self-signing is disabled when Stripe is active." },
+                statusCode: StatusCodes.Status501NotImplemented);
+        }
+
+        var allowSandbox = config.GetValue("Billing:AllowSandboxCheckout", env.IsDevelopment());
+        if (!allowSandbox)
+        {
+            return Results.Json(
+                new { message = "Self-service sandbox billing checkout is disabled in this environment." },
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+
         var plan = WorkspacePlanCatalog.Get(req.TargetPlan);
         var eventId = $"evt_{Guid.NewGuid():N}";
         var payloadObj = new BillingWebhookPayload(
@@ -106,7 +123,7 @@ public sealed class BillingEndpoints : IEndpoint
 
         return Results.Ok(new
         {
-            mode = string.IsNullOrWhiteSpace(config["Stripe:SecretKey"]) ? "SandboxSignedWebhook" : "Stripe",
+            mode = "SandboxSignedWebhook",
             workspaceId = id,
             targetPlan = plan.Tier,
             amountUsd = plan.PriceMonthlyUsd,

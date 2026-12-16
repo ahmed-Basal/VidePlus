@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using VidPulse.Api.Infrastructure.Data;
 using Xunit;
@@ -525,5 +526,109 @@ public sealed class WorkspaceSaaSTests
         Assert.Contains("billing.checkout.session.completed", auditJson);
         Assert.Contains("tenant.suspended", auditJson);
         Assert.Contains("certificate.issued", auditJson);
+    }
+
+    [Fact]
+    public async Task SecurityHardening_ShouldBlockCrossTenantPrivateUrlsInvalidSasExtensionsAndLikedLeaks()
+    {
+        await using var factory = new VidPulseWebFactory();
+        using var client = factory.CreateClient();
+
+        var (johanToken, _) = await LoginAsync(client, "johan@gmail.com", "johan123", "198.51.100.220");
+        var (maryToken, _) = await LoginAsync(client, "mary@gmail.com", "Mary@123", "198.51.100.221");
+        var (adminToken, _) = await LoginAsync(client, "adminexample@gmail.com", "password123", "198.51.100.222");
+
+        int categoryId;
+        int seededWorkspaceId;
+        int seededPrivateVideoId;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            categoryId = await db.Categories.Select(c => c.Id).FirstAsync();
+            var pv = await db.Videos.AsNoTracking().FirstAsync(v => v.Visibility == "WorkspaceOnly");
+            seededPrivateVideoId = pv.Id;
+            seededWorkspaceId = pv.WorkspaceId!.Value;
+        }
+
+        // 1. Public video referencing private:// or private Azure Blob container MUST be rejected (400)
+        var fakePrivateUrl = "private://videos/" + new string('a', 64) + ".mp4";
+        var pubPrivateRef = await client.SendAsync(Authed(HttpMethod.Post, "/api/videos", maryToken, new
+        {
+            title = "Cross Tenant Attempt",
+            description = "Should fail",
+            categoryId,
+            videoUrl = fakePrivateUrl,
+            visibility = "Public"
+        }));
+        Assert.Equal(HttpStatusCode.BadRequest, pubPrivateRef.StatusCode);
+
+        var blobPrivateRef = await client.SendAsync(Authed(HttpMethod.Post, "/api/videos", maryToken, new
+        {
+            title = "Blob Private Container Attempt",
+            description = "Should fail",
+            categoryId,
+            videoUrl = "https://stvidpulseas26.blob.core.windows.net/vidpulse-private-videos/secret.mp4",
+            visibility = "Public"
+        }));
+        Assert.Equal(HttpStatusCode.BadRequest, blobPrivateRef.StatusCode);
+
+        // 2. Direct Upload SAS MUST reject non-video extensions like .html / .exe (400)
+        var badSas = await client.SendAsync(Authed(HttpMethod.Post, $"/api/workspaces/{seededWorkspaceId}/uploads/sas", adminToken, new
+        {
+            fileName = "malicious.html",
+            fileSizeBytes = 1024L
+        }));
+        Assert.Equal(HttpStatusCode.BadRequest, badSas.StatusCode);
+
+        // 3. Unauthorized user requesting CSV export on a Free workspace MUST get 403 (never leak 402 plan tier)
+        var createFreeWs = await client.SendAsync(Authed(HttpMethod.Post, "/api/workspaces", johanToken, new { name = "Enum Guard WS" }));
+        Assert.Equal(HttpStatusCode.Created, createFreeWs.StatusCode);
+        var freeWsId = JsonDocument.Parse(await createFreeWs.Content.ReadAsStringAsync()).RootElement.GetProperty("id").GetInt32();
+        var createFreeCourse = await client.SendAsync(Authed(HttpMethod.Post, $"/api/workspaces/{freeWsId}/courses", johanToken, new { name = "Free Track" }));
+        var freeCourseId = JsonDocument.Parse(await createFreeCourse.Content.ReadAsStringAsync()).RootElement.GetProperty("id").GetInt32();
+
+        var unauthCsv = await client.SendAsync(Authed(HttpMethod.Get, $"/api/workspaces/{freeWsId}/courses/{freeCourseId}/progress/export", maryToken));
+        Assert.Equal(HttpStatusCode.Forbidden, unauthCsv.StatusCode);
+
+        // 4. Liked private video MUST disappear from GET /api/videos/liked once workspace is suspended
+        var likePrivate = await client.SendAsync(Authed(HttpMethod.Post, $"/api/videos/{seededPrivateVideoId}/like", johanToken, new { isLike = true }));
+        Assert.Equal(HttpStatusCode.OK, likePrivate.StatusCode);
+
+        var likedBefore = await (await client.SendAsync(Authed(HttpMethod.Get, "/api/videos/liked?page=1&pageSize=50", johanToken))).Content.ReadAsStringAsync();
+        Assert.Contains($"\"id\":{seededPrivateVideoId}", likedBefore);
+
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(Authed(HttpMethod.Post, $"/api/admin/tenants/{seededWorkspaceId}/suspend", adminToken, new { reason = "Audit test" }))).StatusCode);
+
+        var likedWhileSuspended = await (await client.SendAsync(Authed(HttpMethod.Get, "/api/videos/liked?page=1&pageSize=50", johanToken))).Content.ReadAsStringAsync();
+        Assert.DoesNotContain($"\"id\":{seededPrivateVideoId}", likedWhileSuspended);
+
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(Authed(HttpMethod.Post, $"/api/admin/tenants/{seededWorkspaceId}/unsuspend", adminToken))).StatusCode);
+    }
+
+    [Fact]
+    public async Task SandboxBillingCheckout_ShouldReturn503WhenDisabledViaConfiguration()
+    {
+        await using var factory = new VidPulseWebFactory();
+        using var prodLikeFactory = factory.WithWebHostBuilder(b =>
+        {
+            b.ConfigureAppConfiguration((_, cfg) =>
+            {
+                cfg.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Billing:AllowSandboxCheckout"] = "false"
+                });
+            });
+        });
+        using var client = prodLikeFactory.CreateClient();
+
+        var (johanToken, _) = await LoginAsync(client, "johan@gmail.com", "johan123", "198.51.100.223");
+        var wsRes = await client.SendAsync(Authed(HttpMethod.Post, "/api/workspaces", johanToken, new { name = "Prod Billing Guard WS" }));
+        Assert.Equal(HttpStatusCode.Created, wsRes.StatusCode);
+        var wsId = JsonDocument.Parse(await wsRes.Content.ReadAsStringAsync()).RootElement.GetProperty("id").GetInt32();
+
+        var checkoutRes = await client.SendAsync(Authed(HttpMethod.Post, $"/api/workspaces/{wsId}/billing/checkout", johanToken, new { targetPlan = "Academy" }));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, checkoutRes.StatusCode);
+        var body = await checkoutRes.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("webhookSignature", body);
     }
 }

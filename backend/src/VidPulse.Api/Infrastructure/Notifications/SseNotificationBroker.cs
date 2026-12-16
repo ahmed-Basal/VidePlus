@@ -125,6 +125,55 @@ public sealed class SseNotificationBroker
         PushLive(recipientUserId, dto);
     }
 
+    public async Task PublishBatchAsync(
+        AppDbContext db,
+        IEnumerable<int> recipientUserIds,
+        int actorUserId,
+        string actorName,
+        string type,
+        string message,
+        string? targetUrl,
+        CancellationToken ct = default)
+    {
+        var distinctRecipients = recipientUserIds
+            .Where(id => id > 0 && id != actorUserId)
+            .Distinct()
+            .ToList();
+
+        if (distinctRecipients.Count == 0) return;
+
+        var now = DateTime.UtcNow;
+        var entities = distinctRecipients.Select(recipientId => new Notification
+        {
+            RecipientUserId = recipientId,
+            ActorUserId = actorUserId,
+            ActorName = actorName,
+            Type = type,
+            Message = message,
+            TargetUrl = targetUrl,
+            IsRead = false,
+            CreatedAtUtc = now
+        }).ToList();
+
+        db.Notifications.AddRange(entities);
+        await db.SaveChangesAsync(ct);
+
+        foreach (var entity in entities)
+        {
+            var dto = new NotificationDto(
+                entity.Id,
+                entity.ActorUserId,
+                entity.ActorName,
+                entity.Type,
+                entity.Message,
+                entity.TargetUrl,
+                entity.IsRead,
+                entity.CreatedAtUtc);
+
+            PushLive(entity.RecipientUserId, dto);
+        }
+    }
+
     public void PushLive(int recipientUserId, NotificationDto dto)
     {
         if (_clients.TryGetValue(recipientUserId, out var userChannels))

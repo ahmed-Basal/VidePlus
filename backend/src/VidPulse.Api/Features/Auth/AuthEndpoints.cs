@@ -593,14 +593,14 @@ public sealed class AuthEndpoints : IEndpoint
         HttpContext http,
         AppDbContext db,
         IJwtTokenService jwt,
-        string? currentRefreshToken,
         CancellationToken ct)
     {
         var userId = http.User.GetUserId();
         if (userId == null) return Results.Unauthorized();
 
-        var raw = !string.IsNullOrWhiteSpace(currentRefreshToken)
-            ? currentRefreshToken
+        var headerRefresh = http.Request.Headers["X-Refresh-Token"].FirstOrDefault();
+        var raw = !string.IsNullOrWhiteSpace(headerRefresh)
+            ? headerRefresh
             : http.Request.Cookies[RefreshCookieName];
         var currentHash = !string.IsNullOrWhiteSpace(raw) ? jwt.HashToken(raw) : null;
 
@@ -640,14 +640,14 @@ public sealed class AuthEndpoints : IEndpoint
         HttpContext http,
         AppDbContext db,
         IJwtTokenService jwt,
-        string? currentRefreshToken,
         CancellationToken ct)
     {
         var userId = http.User.GetUserId();
         if (userId == null) return Results.Unauthorized();
 
-        var raw = !string.IsNullOrWhiteSpace(currentRefreshToken)
-            ? currentRefreshToken
+        var headerRefresh = http.Request.Headers["X-Refresh-Token"].FirstOrDefault();
+        var raw = !string.IsNullOrWhiteSpace(headerRefresh)
+            ? headerRefresh
             : http.Request.Cookies[RefreshCookieName];
         var currentHash = !string.IsNullOrWhiteSpace(raw) ? jwt.HashToken(raw) : null;
 

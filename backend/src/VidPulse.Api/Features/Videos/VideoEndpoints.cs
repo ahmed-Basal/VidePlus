@@ -134,9 +134,24 @@ public sealed partial class VideoEndpoints : IEndpoint
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 50);
 
+        var isAdmin = http.User.IsAdmin();
+        var nowUtc = DateTime.UtcNow;
+
         var likedQuery = from l in db.LikesDislikes.AsNoTracking()
                          join v in db.Videos.AsNoTracking() on l.VideoId equals v.Id
-                         where l.AppUserId == userId.Value && l.like
+                         where l.AppUserId == userId.Value && l.like &&
+                               (v.Visibility != VideoVisibilities.WorkspaceOnly ||
+                                isAdmin ||
+                                (v.Channel != null && v.Channel.AppUserId == userId.Value) ||
+                                (v.WorkspaceId != null &&
+                                 v.Workspace != null &&
+                                 !v.Workspace.IsSuspended &&
+                                 db.WorkspaceMembers.Any(m =>
+                                     m.WorkspaceId == v.WorkspaceId &&
+                                     m.AppUserId == userId.Value &&
+                                     (m.ExpiresAtUtc == null || m.ExpiresAtUtc > nowUtc) &&
+                                     (v.PublishAtUtc == null || v.PublishAtUtc <= nowUtc ||
+                                      m.Role == WorkspaceRoles.Owner || m.Role == WorkspaceRoles.Instructor))))
                          orderby l.CreatedAtUtc descending, v.Id descending
                          select new VideoCardDto(
                              v.Id,
@@ -168,24 +183,22 @@ public sealed partial class VideoEndpoints : IEndpoint
         });
     }
 
-    private static async Task<IResult> GetTrendingAsync(
+    private const int TrendingCandidateWindow = 250;
+
+    private static async Task<(List<VideoCardDto> Items, int TotalCount)> QueryTrendingPageAsync(
+        IQueryable<Video> query,
         AppDbContext db,
-        int? categoryId = null,
-        int page = 1,
-        int pageSize = 12,
-        CancellationToken ct = default)
+        int page,
+        int pageSize,
+        CancellationToken ct)
     {
-        page = Math.Max(1, page);
-        pageSize = Math.Clamp(pageSize, 1, 50);
+        var totalCount = await query.CountAsync(ct);
 
-        var query = db.Videos.AsNoTracking().Where(v => v.Visibility == VideoVisibilities.Public);
-        if (categoryId.HasValue && categoryId.Value > 0)
-        {
-            query = query.Where(v => v.CategoryId == categoryId.Value);
-        }
-
-        // Project minimal fields + engagement counts for recency-weighted ranking
+        // Bound candidate pool in SQL to prevent loading unbounded tables into application memory
         var candidates = await query
+            .OrderByDescending(v => v.CreatedAt)
+            .ThenByDescending(v => v.Views)
+            .Take(TrendingCandidateWindow)
             .Select(v => new
             {
                 Dto = new VideoCardDto(
@@ -219,12 +232,32 @@ public sealed partial class VideoEndpoints : IEndpoint
             .ThenByDescending(x => x.Dto.Id)
             .ToList();
 
-        var totalCount = ranked.Count;
         var items = ranked
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .Select(x => x.Dto)
             .ToList();
+
+        return (items, Math.Min(totalCount, ranked.Count));
+    }
+
+    private static async Task<IResult> GetTrendingAsync(
+        AppDbContext db,
+        int? categoryId = null,
+        int page = 1,
+        int pageSize = 12,
+        CancellationToken ct = default)
+    {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 50);
+
+        var query = db.Videos.AsNoTracking().Where(v => v.Visibility == VideoVisibilities.Public);
+        if (categoryId.HasValue && categoryId.Value > 0)
+        {
+            query = query.Where(v => v.CategoryId == categoryId.Value);
+        }
+
+        var (items, totalCount) = await QueryTrendingPageAsync(query, db, page, pageSize, ct);
 
         return Results.Ok(new
         {
@@ -405,41 +438,7 @@ public sealed partial class VideoEndpoints : IEndpoint
 
         if (isTrendingSort)
         {
-            var candidates = await query
-                .Select(v => new
-                {
-                    Dto = new VideoCardDto(
-                        v.Id,
-                        v.Title,
-                        v.ThumbnailUrl,
-                        v.VideoUrl,
-                        v.Views,
-                        v.CreatedAt,
-                        v.CategoryId,
-                        v.Category != null ? v.Category.Name : "General",
-                        v.ChannelId,
-                        v.Channel != null ? v.Channel.Name : "Creator",
-                        v.Channel != null ? v.Channel.Handle : null,
-                        v.Channel != null ? v.Channel.AvatarUrl : null),
-                    LikesCount = db.LikesDislikes.Count(l => l.VideoId == v.Id && l.like),
-                    CommentsCount = db.Comments.Count(c => c.VideoId == v.Id)
-                })
-                .ToListAsync(ct);
-
-            var now = DateTime.UtcNow;
-            var ranked = candidates
-                .Select(x => new
-                {
-                    x.Dto,
-                    Score = (x.Dto.Views + (x.LikesCount * 10.0) + (x.CommentsCount * 15.0)) /
-                            Math.Pow(Math.Max(0.5, (now - x.Dto.CreatedAt).TotalHours) + 2.0, 1.2)
-                })
-                .OrderByDescending(x => x.Score)
-                .ThenByDescending(x => x.Dto.Id)
-                .ToList();
-
-            totalCount = ranked.Count;
-            items = ranked.Skip((page - 1) * pageSize).Take(pageSize).Select(x => x.Dto).ToList();
+            (items, totalCount) = await QueryTrendingPageAsync(query, db, page, pageSize, ct);
         }
         else
         {
@@ -893,7 +892,10 @@ public sealed partial class VideoEndpoints : IEndpoint
         }
 
         var webRoot = env.WebRootPath ?? Path.Combine(env.ContentRootPath, "wwwroot");
-        var fullPath = Path.Combine(webRoot, "hls", id.ToString(), fileName);
+        var hlsRoot = isPrivate
+            ? Path.Combine(env.ContentRootPath, "private_hls")
+            : Path.Combine(webRoot, "hls");
+        var fullPath = Path.Combine(hlsRoot, id.ToString(), fileName);
         if (!File.Exists(fullPath))
         {
             return Results.NotFound();
@@ -1007,6 +1009,23 @@ public sealed partial class VideoEndpoints : IEndpoint
             workspaceId = req.WorkspaceId.Value;
         }
 
+        var privateContainer = config["AzureBlobSettings:PrivateVideosContainer"] ?? "vidpulse-private-videos";
+        var isPrivateMediaUrl = InputValidation.IsPrivateMediaUrl(videoUrl, privateContainer);
+        if (isPrivateMediaUrl && !string.Equals(visibility, VideoVisibilities.WorkspaceOnly, StringComparison.Ordinal))
+        {
+            return Results.BadRequest(new { message = "Private storage URLs can only be attached to WorkspaceOnly videos." });
+        }
+
+        if (isPrivateMediaUrl && workspaceId.HasValue)
+        {
+            var ownedByOtherWorkspace = await db.Videos.AsNoTracking()
+                .AnyAsync(v => v.VideoUrl == videoUrl && v.WorkspaceId != null && v.WorkspaceId != workspaceId.Value, ct);
+            if (ownedByOtherWorkspace && !http.User.IsAdmin())
+            {
+                return Results.Forbid();
+            }
+        }
+
         var entity = new Video
         {
             Title = title,
@@ -1040,22 +1059,19 @@ public sealed partial class VideoEndpoints : IEndpoint
                 .Select(m => m.AppUserId)
                 .ToListAsync(ct);
 
-            foreach (var memberId in memberIds)
-            {
-                await broker.PublishAsync(
-                    db,
-                    memberId,
-                    userId.Value,
-                    channel.Name,
-                    "NewVideo",
-                    $"New lesson added: {entity.Title}",
-                    $"/watch/{entity.Id}",
-                    ct);
-            }
+            await broker.PublishBatchAsync(
+                db,
+                memberIds,
+                userId.Value,
+                channel.Name,
+                "NewVideo",
+                $"New lesson added: {entity.Title}",
+                $"/watch/{entity.Id}",
+                ct);
         }
         else if (string.Equals(visibility, VideoVisibilities.Public, StringComparison.Ordinal))
         {
-            // Notify subscribers in real time via SSE + Brevo email for public uploads
+            // Notify subscribers in real time via SSE (single SQL batch) + Brevo email for public uploads
             var subscribers = await db.Subscriptions.AsNoTracking()
                 .Where(s => s.ChannalId == channel.Id)
                 .Join(db.Users.AsNoTracking(),
@@ -1064,18 +1080,18 @@ public sealed partial class VideoEndpoints : IEndpoint
                     (s, u) => new { u.Id, u.Email, u.Name })
                 .ToListAsync(ct);
 
+            await broker.PublishBatchAsync(
+                db,
+                subscribers.Select(s => s.Id),
+                userId.Value,
+                channel.Name,
+                "NewVideo",
+                $"{channel.Name} uploaded: {entity.Title}",
+                $"/watch/{entity.Id}",
+                ct);
+
             foreach (var sub in subscribers)
             {
-                await broker.PublishAsync(
-                    db,
-                    sub.Id,
-                    userId.Value,
-                    channel.Name,
-                    "NewVideo",
-                    $"{channel.Name} uploaded: {entity.Title}",
-                    $"/watch/{entity.Id}",
-                    ct);
-
                 if (sub.Id != userId.Value && !string.IsNullOrWhiteSpace(sub.Email))
                 {
                     emailQueue.EnqueueNotification(new QueuedNotificationEmail(
@@ -1099,6 +1115,7 @@ public sealed partial class VideoEndpoints : IEndpoint
         HttpContext http,
         AppDbContext db,
         IHlsTranscodeQueue hlsQueue,
+        IConfiguration config,
         CancellationToken ct)
     {
         var userId = http.User.GetUserId();
@@ -1163,6 +1180,22 @@ public sealed partial class VideoEndpoints : IEndpoint
             }
 
             var normalized = YouTubeHelper.IsYouTubeUrl(videoUrl) ? YouTubeHelper.GetWatchUrl(videoUrl) : videoUrl;
+            var privateContainer = config["AzureBlobSettings:PrivateVideosContainer"] ?? "vidpulse-private-videos";
+            if (InputValidation.IsPrivateMediaUrl(normalized, privateContainer))
+            {
+                if (!string.Equals(video.Visibility, VideoVisibilities.WorkspaceOnly, StringComparison.Ordinal))
+                {
+                    return Results.BadRequest(new { message = "Private storage URLs can only be attached to WorkspaceOnly videos." });
+                }
+
+                var ownedByOtherWorkspace = await db.Videos.AsNoTracking()
+                    .AnyAsync(v => v.Id != video.Id && v.VideoUrl == normalized && v.WorkspaceId != null && v.WorkspaceId != video.WorkspaceId, ct);
+                if (ownedByOtherWorkspace && !http.User.IsAdmin())
+                {
+                    return Results.Forbid();
+                }
+            }
+
             if (!string.Equals(video.VideoUrl, normalized, StringComparison.Ordinal))
             {
                 video.VideoUrl = normalized;
@@ -1187,6 +1220,13 @@ public sealed partial class VideoEndpoints : IEndpoint
                 return Results.BadRequest(new { message = "Invalid thumbnail URL." });
             }
             video.ThumbnailUrl = req.ThumbnailUrl.Trim();
+        }
+
+        var finalPrivateContainer = config["AzureBlobSettings:PrivateVideosContainer"] ?? "vidpulse-private-videos";
+        if (InputValidation.IsPrivateMediaUrl(video.VideoUrl, finalPrivateContainer) &&
+            !string.Equals(video.Visibility, VideoVisibilities.WorkspaceOnly, StringComparison.Ordinal))
+        {
+            return Results.BadRequest(new { message = "Videos backed by private workspace storage cannot be made Public or Unlisted." });
         }
 
         await db.SaveChangesAsync(ct);
@@ -1219,37 +1259,62 @@ public sealed partial class VideoEndpoints : IEndpoint
         var oldFileSize = video.FileSizeBytes;
         var targetUrl = $"/watch/{id}";
 
-        var videoCommentIds = await db.Comments.AsNoTracking()
-            .Where(c => c.VideoId == id)
-            .Select(c => c.Id)
-            .ToListAsync(ct);
-        if (videoCommentIds.Count > 0)
+        var strategy = db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
         {
-            await db.CommentLikes.Where(cl => videoCommentIds.Contains(cl.CommentId)).ExecuteDeleteAsync(ct);
-        }
-        await db.Comments.Where(c => c.VideoId == id && c.ParentCommentId != null).ExecuteDeleteAsync(ct);
-        await db.Comments.Where(c => c.VideoId == id).ExecuteDeleteAsync(ct);
-        await db.LikesDislikes.Where(l => l.VideoId == id).ExecuteDeleteAsync(ct);
-        await db.WatchHistories.Where(w => w.VideoId == id).ExecuteDeleteAsync(ct);
-        await db.PlaylistVideos.Where(pv => pv.VideoId == id).ExecuteDeleteAsync(ct);
-        await db.Notifications.Where(n => n.TargetUrl == targetUrl).ExecuteDeleteAsync(ct);
-        db.Videos.Remove(video);
-        await db.SaveChangesAsync(ct);
+            var tx = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+            try
+            {
+                var videoCommentIds = await db.Comments.AsNoTracking()
+                    .Where(c => c.VideoId == id)
+                    .Select(c => c.Id)
+                    .ToListAsync(ct);
+                if (videoCommentIds.Count > 0)
+                {
+                    await db.CommentLikes.Where(cl => videoCommentIds.Contains(cl.CommentId)).ExecuteDeleteAsync(ct);
+                }
+                await db.Comments.Where(c => c.VideoId == id && c.ParentCommentId != null).ExecuteDeleteAsync(ct);
+                await db.Comments.Where(c => c.VideoId == id).ExecuteDeleteAsync(ct);
+                await db.LikesDislikes.Where(l => l.VideoId == id).ExecuteDeleteAsync(ct);
+                await db.WatchHistories.Where(w => w.VideoId == id).ExecuteDeleteAsync(ct);
+                await db.PlaylistVideos.Where(pv => pv.VideoId == id).ExecuteDeleteAsync(ct);
+                await db.Notifications.Where(n => n.TargetUrl == targetUrl).ExecuteDeleteAsync(ct);
+                db.Videos.Remove(video);
+                await db.SaveChangesAsync(ct);
 
-        if (oldWorkspaceId.HasValue && oldFileSize > 0)
-        {
-            await db.Workspaces
-                .Where(w => w.Id == oldWorkspaceId.Value)
-                .ExecuteUpdateAsync(s => s.SetProperty(
-                    w => w.UsedStorageBytes,
-                    w => w.UsedStorageBytes > oldFileSize ? w.UsedStorageBytes - oldFileSize : 0), ct);
-        }
+                if (oldWorkspaceId.HasValue && oldFileSize > 0)
+                {
+                    await db.Workspaces
+                        .Where(w => w.Id == oldWorkspaceId.Value)
+                        .ExecuteUpdateAsync(s => s.SetProperty(
+                            w => w.UsedStorageBytes,
+                            w => w.UsedStorageBytes > oldFileSize ? w.UsedStorageBytes - oldFileSize : 0), ct);
+                }
+
+                if (tx != null) await tx.CommitAsync(ct);
+            }
+            catch
+            {
+                if (tx != null) await tx.RollbackAsync(ct);
+                throw;
+            }
+            finally
+            {
+                if (tx != null) await tx.DisposeAsync();
+            }
+        });
 
         var webRoot = env.WebRootPath ?? Path.Combine(env.ContentRootPath, "wwwroot");
-        var hlsDir = Path.Combine(webRoot, "hls", id.ToString());
-        if (Directory.Exists(hlsDir))
+        foreach (var hlsDir in new[]
         {
-            try { Directory.Delete(hlsDir, recursive: true); } catch { /* ignore */ }
+            Path.Combine(webRoot, "hls", id.ToString()),
+            Path.Combine(env.ContentRootPath, "private_hls", id.ToString())
+        })
+        {
+            if (Directory.Exists(hlsDir))
+            {
+                try { Directory.Delete(hlsDir, recursive: true); } catch { /* ignore */ }
+            }
         }
 
         // Respect SHA-256 deduplication: only delete blobs when no other video references them

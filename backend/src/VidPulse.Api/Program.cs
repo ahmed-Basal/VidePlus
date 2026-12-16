@@ -98,6 +98,13 @@ builder.Services.AddIdentityCore<AppUser>(options =>
 
 var jwtSection = builder.Configuration.GetSection("Jwt");
 var jwtSecret = jwtSection["Secret"] ?? throw new InvalidOperationException("Jwt:Secret is required.");
+if (!builder.Environment.IsDevelopment() &&
+    !builder.Configuration.GetValue("Security:AllowWeakJwtSecret", false) &&
+    (jwtSecret.Length < 32 || jwtSecret.Contains("Change-In-Azure-KeyVault", StringComparison.OrdinalIgnoreCase)))
+{
+    throw new InvalidOperationException(
+        "A strong production Jwt:Secret (minimum 32 characters, not the default dev placeholder) must be configured via Key Vault or environment variables.");
+}
 var jwtIssuer = jwtSection["Issuer"] ?? "VidPulse.Api";
 var jwtAudience = jwtSection["Audience"] ?? "VidPulse.Web";
 
@@ -183,7 +190,7 @@ builder.Services.AddSingleton<IJwtTokenService, JwtTokenService>();
 builder.Services.AddHostedService<RefreshTokenCleanupService>();
 builder.Services.AddSingleton<SseNotificationBroker>();
 builder.Services.AddSingleton<IPlaybackTokenService, PlaybackTokenService>();
-builder.Services.AddScoped<IMediaStorageService, MediaStorageService>();
+builder.Services.AddSingleton<IMediaStorageService, MediaStorageService>();
 builder.Services.AddSingleton<HlsTranscodingService>();
 builder.Services.AddSingleton<IHlsTranscodeQueue>(sp => sp.GetRequiredService<HlsTranscodingService>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<HlsTranscodingService>());
@@ -307,7 +314,11 @@ app.MapGet("/health", async (AppDbContext db, IEmailService emailService, IConfi
                          !string.IsNullOrWhiteSpace(config["AzureBlobSettings:ConnectionString"]),
         privateBlobContainer = config["AzureBlobSettings:PrivateVideosContainer"] ?? "vidpulse-private-videos",
         saasWorkspacesEnabled = true,
-        billingMode = string.IsNullOrWhiteSpace(config["Stripe:SecretKey"]) ? "SandboxSignedWebhook" : "Stripe"
+        billingMode = !string.IsNullOrWhiteSpace(config["Stripe:SecretKey"])
+            ? "Stripe"
+            : config.GetValue("Billing:AllowSandboxCheckout", app.Environment.IsDevelopment())
+                ? "SandboxSignedWebhook"
+                : "Disabled"
     };
 
     return dbConnected

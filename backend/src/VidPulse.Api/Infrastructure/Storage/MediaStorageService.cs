@@ -190,7 +190,7 @@ public sealed class MediaStorageService : IMediaStorageService
             }
         }
 
-        if (_blobClient != null && Uri.TryCreate(videoUrl, UriKind.Absolute, out var uri) && uri.Host.Contains(".blob.core.windows.net", StringComparison.OrdinalIgnoreCase))
+        if (_blobClient != null && Uri.TryCreate(videoUrl, UriKind.Absolute, out var uri) && uri.Host.EndsWith(".blob.core.windows.net", StringComparison.OrdinalIgnoreCase))
         {
             try
             {
@@ -314,7 +314,7 @@ public sealed class MediaStorageService : IMediaStorageService
                     await using var s = file.OpenReadStream();
                     await blob.UploadAsync(s, new BlobUploadOptions
                     {
-                        HttpHeaders = new BlobHttpHeaders { ContentType = file.ContentType }
+                        HttpHeaders = new BlobHttpHeaders { ContentType = GetContentTypeFromPath($"{hash}{ext}") }
                     }, ct);
                 }
 

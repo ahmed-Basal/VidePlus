@@ -167,7 +167,11 @@ public sealed class HlsTranscodingService : BackgroundService, IHlsTranscodeQueu
                 inputPath = tempInput;
             }
 
-            var outDir = Path.Combine(webRoot, "hls", videoId.ToString());
+            var isPrivateVideo = string.Equals(video.Visibility, VideoVisibilities.WorkspaceOnly, StringComparison.OrdinalIgnoreCase);
+            var hlsRoot = isPrivateVideo
+                ? Path.Combine(_env.ContentRootPath, "private_hls")
+                : Path.Combine(webRoot, "hls");
+            var outDir = Path.Combine(hlsRoot, videoId.ToString());
             Directory.CreateDirectory(outDir);
 
             var ok360 = await RunFfmpegRenditionAsync(inputPath, outDir, "360p", 360, "800k", "856k", "1200k", "96k", ct);

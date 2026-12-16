@@ -96,6 +96,8 @@ jobs:
 
       - name: Start Backend API & Static Web Server and Run Playwright E2E
         env:
+          ASPNETCORE_ENVIRONMENT: "Development"
+          Billing__AllowSandboxCheckout: "true"
           ConnectionStrings__DefaultConnection: "Server=127.0.0.1,1433;Database=vidpulse_ci;User Id=sa;Password=VidPulse_CI_Password123!;TrustServerCertificate=True;MultipleActiveResultSets=true"
           Frontend__BaseUrl: "http://localhost:3000"
           ASPNETCORE_URLS: "http://localhost:5000"
